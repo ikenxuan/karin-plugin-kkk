@@ -1,0 +1,4 @@
+*.html linguist-language=TypeScript
+*.css linguist-language=TypeScript
+*.js linguist-language=TypeScript
+*.mp4 filter=lfs diff=lfs merge=lfs -text
