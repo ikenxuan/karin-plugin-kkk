@@ -1,4 +1,12 @@
-*.html linguist-language=TypeScript
-*.css linguist-language=TypeScript
-*.js linguist-language=TypeScript
+*.ts linguist-detectable
+*.js linguist-vendored
+*.js.map linguist-vendored
+*.json linguist-vendored
+*.md linguist-vendored
+*.yml linguist-vendored
+*.yaml linguist-vendored
+*.lock linguist-vendored
+*.d.ts linguist-vendored
+*.css linguist-vendored
+*.html linguist-vendored
 *.mp4 filter=lfs diff=lfs merge=lfs -text
