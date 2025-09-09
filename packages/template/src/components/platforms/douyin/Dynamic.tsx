@@ -5,7 +5,7 @@ import type {
   DouyinDynamicProps,
   DouyinDynamicQRCodeProps,
   DouyinDynamicUserInfoProps
-} from '../../../types/douyin'
+} from '../../../types/platforms/douyin'
 import { DefaultLayout } from '../../layouts/DefaultLayout'
 
 /**

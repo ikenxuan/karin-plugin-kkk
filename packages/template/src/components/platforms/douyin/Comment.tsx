@@ -6,7 +6,7 @@ import type {
   DouyinCommentProps,
   QRCodeSectionProps,
   VideoInfoHeaderProps
-} from '../../../types/douyin'
+} from '../../../types/platforms/douyin'
 import { DefaultLayout } from '../../layouts/DefaultLayout'
 
 /**
