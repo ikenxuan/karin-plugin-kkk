@@ -1444,6 +1444,23 @@ interface BusinessError {
   businessName: string;
 }
 /**
+* 日志等级类型
+*/
+type LogLevel = "TRAC" | "DEBU" | "MARK" | "INFO" | "ERRO" | "WARN" | "FATA";
+/**
+* 日志条目接口
+*/
+interface LogEntry {
+  /** 时间戳 */
+  timestamp: string;
+  /** 日志等级 */
+  level: LogLevel;
+  /** 日志内容 */
+  message: string;
+  /** 原始日志字符串 */
+  raw: string;
+}
+/**
 * 适配器信息接口
 */
 interface AdapterInfo {
@@ -1475,7 +1492,7 @@ interface ApiErrorProps extends BaseComponentProps {
     /** 错误发生时间 */
     timestamp: string;
     /** 收集到的日志信息 */
-    logs?: string | string[];
+    logs?: LogEntry[];
     /** 触发命令 */
     triggerCommand?: string;
     /** 框架版本 */
@@ -1488,6 +1505,8 @@ interface ApiErrorProps extends BaseComponentProps {
     commitHash?: string;
     /** 适配器信息 */
     adapterInfo?: AdapterInfo;
+    /** Amagi 库版本 */
+    amagiVersion?: string;
   };
   /** 分享链接 */
   qrCodeDataUrl: string;
@@ -1549,6 +1568,8 @@ interface RenderRequest<T = Record<string, unknown>> {
     poweredBy: string;
     /** 框架版本 */
     frameworkVersion: string;
+    /** 是否有可用更新 */
+    hasUpdate?: boolean;
   };
   /** 渲染数据 */
   data: T & {
@@ -1656,11 +1677,11 @@ interface DataTypeMap {
 * 渲染请求接口
 * @template K 模板类型键
 */
-interface TypedRenderRequest<K$1 extends keyof DataTypeMap> extends Omit<RenderRequest, "templateType" | "data"> {
+interface TypedRenderRequest<K extends keyof DataTypeMap> extends Omit<RenderRequest, "templateType" | "data"> {
   /** 模板类型 */
-  templateType: K$1;
+  templateType: K;
   /** 渲染数据 */
-  data: DataTypeMap[K$1];
+  data: DataTypeMap[K];
 }
 //#endregion
 //#region ../template/src/main.d.ts
@@ -1787,9 +1808,9 @@ declare class ResourcePathManager {
 * 渲染器配置选项接口
 * @template K 模板类型键
 */
-interface ReactServerRenderOptions<K$1 extends keyof DataTypeMap> {
+interface ReactServerRenderOptions<K extends keyof DataTypeMap> {
   /** 渲染请求对象 */
-  request: RenderRequest<DataTypeMap[K$1]>;
+  request: RenderRequest<DataTypeMap[K]>;
   /** 输出目录路径 */
   outputDir: string;
   /** 插件列表 */
