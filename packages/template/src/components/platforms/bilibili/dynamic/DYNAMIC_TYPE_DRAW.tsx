@@ -1,6 +1,5 @@
-import { Button } from '@heroui/react'
 import clsx from 'clsx'
-import { Bell, Clock, Eye, Gift, Hash, Heart, MessageCircle, Share2, Users } from 'lucide-react'
+import { Clock, Eye, Hash, Heart, MessageCircle, Share2, Users } from 'lucide-react'
 import React from 'react'
 import { LuFullscreen } from 'react-icons/lu'
 
@@ -13,6 +12,7 @@ import type {
 } from '../../../../types/platforms/bilibili'
 import { DefaultLayout } from '../../../layouts/DefaultLayout'
 import { CommentText, EnhancedImage } from '../shared'
+import { BilibiliAdditionalCard } from './AdditionalCard'
 
 /**
  * B站动态用户信息组件
@@ -49,58 +49,6 @@ const BilibiliDynamicUserInfo: React.FC<BilibiliDynamicUserInfoProps> = (props) 
           <div dangerouslySetInnerHTML={{ __html: props.decoration_card }} />
         </div>
       )}
-    </div>
-  )
-}
-
-/**
- * B站预约卡片组件
- */
-const BilibiliReserveCard: React.FC<{ reserve: BilibiliDynamicContentProps['reserve'] }> = ({ reserve }) => {
-  if (!reserve) return null
-
-  return (
-    <div className='px-20 pb-20'>
-      <div className='overflow-hidden rounded-2xl bg-default-100'>
-        <div className='flex gap-8 justify-between items-center px-10 py-10'>
-          {/* 左侧内容 */}
-          <div className='flex flex-col gap-4 flex-1'>
-            {/* 标题 */}
-            <div className='text-5xl font-normal text-foreground select-text leading-tight'>
-              {reserve.title}
-            </div>
-            
-            {/* 时间和人数信息 */}
-            <div className='flex gap-8 items-center font-light text-4xl text-foreground-500'>
-              <span className='select-text'>{reserve.desc1}</span>
-              <span className='select-text'>{reserve.desc2}</span>
-            </div>
-
-            {/* 预约奖励信息 */}
-            {reserve.desc3 && (
-              <div className='flex gap-2 items-center text-4xl select-text leading-none' style={{ color: '#fb7299' }}>
-                <Gift size={40} className='shrink-0' />
-                <span className='line-clamp-1'>{reserve.desc3}</span>
-              </div>
-            )}
-          </div>
-
-          {/* 右侧按钮 */}
-          <div className='shrink-0'>
-            <Button
-              startContent={reserve.buttonText !== '已结束' ? <Bell className='scale-180 mr-4' /> : undefined}
-              className={`text-5xl font-normal px-8 py-5 h-auto min-w-0 ${
-                reserve.buttonText === '已结束'
-                  ? 'bg-default/70 text-default-400'
-                  : 'bg-[#fb7299] text-white'
-              }`}
-              radius='md'
-            >
-              {reserve.buttonText}
-            </Button>
-          </div>
-        </div>
-      </div>
     </div>
   )
 }
@@ -233,11 +181,9 @@ const BilibiliDynamicContent: React.FC<BilibiliDynamicContentProps> = (props) =>
         </div>
       )}
 
-      {/* 预约卡片 - 放在图片底部 */}
-      {props.reserve && (
-        <>
-          <BilibiliReserveCard reserve={props.reserve} />
-        </>
+      {/* 相关卡片 - 放在图片底部 */}
+      {props.additional && (
+        <BilibiliAdditionalCard additional={props.additional} />
       )}
     </>
   )
@@ -389,7 +335,7 @@ export const BilibiliDrawDynamic: React.FC<Omit<BilibiliDynamicProps, 'templateT
           text={props.data.text}
           image_url={props.data.image_url}
           imageLayout={props.data.imageLayout}
-          reserve={props.data.reserve}
+          additional={props.data.additional}
         />
 
         {/* 动态状态 */}
