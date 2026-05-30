@@ -8,7 +8,7 @@ import { ReactNode } from "react";
  */
 type RichTextNode = RichTextInlineNode | RichTextBlockNode;
 /** 行内节点。 */
-type RichTextInlineNode = RichTextTextNode | RichTextEmojiNode | RichTextMentionNode | RichTextSearchKeywordNode | RichTextLineBreakNode | RichTextTopicNode | RichTextAtNode | RichTextLotteryNode | RichTextWebLinkNode | RichTextVoteNode | RichTextViewPictureNode;
+type RichTextInlineNode = RichTextTextNode | RichTextEmojiNode | RichTextMentionNode | RichTextSearchKeywordNode | RichTextLineBreakNode | RichTextTopicNode | RichTextAtNode | RichTextLotteryNode | RichTextWebLinkNode | RichTextVoteNode | RichTextViewPictureNode | RichTextHashtagNode;
 /** 块级节点。 */
 type RichTextBlockNode = RichTextHeadingNode | RichTextParagraphNode | RichTextImageNode | RichTextBlockquoteNode | RichTextListNode | RichTextListItemNode | RichTextCodeBlockNode | RichTextLinkCardNode | RichTextHorizontalRuleNode;
 /**
@@ -117,6 +117,17 @@ interface RichTextVoteNode {
 interface RichTextViewPictureNode {
   type: 'viewPicture';
   /** 显示文本 */
+  text: string;
+}
+/**
+ * Hashtag 话题节点。
+ *
+ * 纯文本高亮，不带任何图标。用于抖音等平台的 #话题# 标签展示。
+ * 与 topic 节点的区别：topic 带有 B站风格的 # 图标，hashtag 只做纯文字高亮。
+ */
+interface RichTextHashtagNode {
+  type: 'hashtag';
+  /** 话题文本（包含 # 号） */
   text: string;
 }
 /** 标题节点。 */
@@ -238,6 +249,8 @@ interface RichTextRenderOptions {
   codeBlock?: RichTextNodeStyleConfig;
   /** 链接卡片节点 */
   linkCard?: RichTextNodeStyleConfig;
+  /** hashtag 话题节点 */
+  hashtag?: RichTextNodeStyleConfig;
   /** 图标缩放比例，默认 1。用于在不同字体大小下保持图标比例一致。 */
   iconScale?: number;
 }
@@ -289,6 +302,12 @@ declare const createLinkCardNode: (title: string, url: string, options?: {
   meta?: Record<string, any>;
 }) => RichTextLinkCardNode;
 /**
+ * 创建 hashtag 节点。
+ *
+ * 纯文本高亮，不带任何图标。适用于抖音等平台的 #话题# 展示。
+ */
+declare const createHashtagNode: (text: string) => RichTextHashtagNode;
+/**
  * 合并相邻文本节点并丢弃空文本节点。
  *
  * 这样 core 可以按匹配过程简单 push 节点，最后统一整理，避免前端拿到碎片过多的数据。
@@ -321,4 +340,4 @@ declare const createRichTextDocument: (nodes: RichTextNode[], options?: {
  */
 declare const renderRichTextToReact: (document: RichTextDocument, options?: RichTextRenderOptions) => ReactNode;
 //#endregion
-export { RichTextWebLinkNode as $, RichTextEmojiDefinition as A, RichTextListNode as B, extractRichTextPlainText as C, RichTextBlockquoteNode as D, RichTextBlockNode as E, RichTextInlineNode as F, RichTextParagraphNode as G, RichTextMentionNode as H, RichTextInlineStyle as I, RichTextSearchKeywordStyleConfig as J, RichTextRenderOptions as K, RichTextLineBreakNode as L, RichTextHeadingNode as M, RichTextHorizontalRuleNode as N, RichTextCodeBlockNode as O, RichTextImageNode as P, RichTextVoteNode as Q, RichTextLinkCardNode as R, createWebLinkNode as S, RichTextAtNode as T, RichTextNode as U, RichTextLotteryNode as V, RichTextNodeStyleConfig as W, RichTextTopicNode as X, RichTextTextNode as Y, RichTextViewPictureNode as Z, createSearchKeywordNode as _, createEmojiNode as a, createViewPictureNode as b, createImageNode as c, createListItemNode as d, createListNode as f, createRichTextDocument as g, createParagraphNode as h, createCodeBlockNode as i, RichTextEmojiNode as j, RichTextDocument as k, createLineBreakNode as l, createMentionNode as m, createAtNode as n, createHeadingNode as o, createLotteryNode as p, RichTextSearchKeywordNode as q, createBlockquoteNode as r, createHorizontalRuleNode as s, renderRichTextToReact as t, createLinkCardNode as u, createTextNode as v, normalizeRichTextNodes as w, createVoteNode as x, createTopicNode as y, RichTextListItemNode as z };
+export { RichTextViewPictureNode as $, RichTextDocument as A, RichTextLinkCardNode as B, createWebLinkNode as C, RichTextBlockNode as D, RichTextAtNode as E, RichTextHorizontalRuleNode as F, RichTextNode as G, RichTextListNode as H, RichTextImageNode as I, RichTextRenderOptions as J, RichTextNodeStyleConfig as K, RichTextInlineNode as L, RichTextEmojiNode as M, RichTextHashtagNode as N, RichTextBlockquoteNode as O, RichTextHeadingNode as P, RichTextTopicNode as Q, RichTextInlineStyle as R, createVoteNode as S, normalizeRichTextNodes as T, RichTextLotteryNode as U, RichTextListItemNode as V, RichTextMentionNode as W, RichTextSearchKeywordStyleConfig as X, RichTextSearchKeywordNode as Y, RichTextTextNode as Z, createRichTextDocument as _, createEmojiNode as a, createTopicNode as b, createHorizontalRuleNode as c, createLinkCardNode as d, RichTextVoteNode as et, createListItemNode as f, createParagraphNode as g, createMentionNode as h, createCodeBlockNode as i, RichTextEmojiDefinition as j, RichTextCodeBlockNode as k, createImageNode as l, createLotteryNode as m, createAtNode as n, createHashtagNode as o, createListNode as p, RichTextParagraphNode as q, createBlockquoteNode as r, createHeadingNode as s, renderRichTextToReact as t, RichTextWebLinkNode as tt, createLineBreakNode as u, createSearchKeywordNode as v, extractRichTextPlainText as w, createViewPictureNode as x, createTextNode as y, RichTextLineBreakNode as z };
