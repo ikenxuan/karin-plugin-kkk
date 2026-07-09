@@ -1,5 +1,4 @@
 import { ReactNode } from "react";
-
 //#region ../richtext/src/types.d.ts
 /**
  * 富文本节点联合类型。
@@ -255,80 +254,6 @@ interface RichTextRenderOptions {
   iconScale?: number;
 }
 //#endregion
-//#region ../richtext/src/parse/index.d.ts
-/** 创建普通文本节点。 */
-declare const createTextNode: (text: string, style?: RichTextInlineStyle) => RichTextTextNode;
-/** 创建行内表情节点。 */
-declare const createEmojiNode: (name: string, src: string, options?: {
-  scale?: number;
-}) => RichTextEmojiNode;
-/** 创建 @ 用户节点。 */
-declare const createMentionNode: (text: string, userId?: string) => RichTextMentionNode;
-/** 创建搜索词高亮节点。 */
-declare const createSearchKeywordNode: (text: string, queryId?: string) => RichTextSearchKeywordNode;
-/** 创建换行节点。 */
-declare const createLineBreakNode: () => RichTextLineBreakNode;
-/** 创建话题节点。 */
-declare const createTopicNode: (text: string) => RichTextTopicNode;
-/** 创建 @ 用户节点。 */
-declare const createAtNode: (text: string, userId?: string) => RichTextAtNode;
-/** 创建抽奖节点。 */
-declare const createLotteryNode: (text: string) => RichTextLotteryNode;
-/** 创建网页链接节点。 */
-declare const createWebLinkNode: (text: string, jumpUrl: string) => RichTextWebLinkNode;
-/** 创建投票节点。 */
-declare const createVoteNode: (text: string) => RichTextVoteNode;
-/** 创建查看图片节点。 */
-declare const createViewPictureNode: (text: string) => RichTextViewPictureNode;
-/** 创建标题节点。 */
-declare const createHeadingNode: (level: 1 | 2 | 3 | 4 | 5 | 6, nodes: RichTextNode[]) => RichTextHeadingNode;
-/** 创建段落节点。 */
-declare const createParagraphNode: (nodes: RichTextNode[]) => RichTextParagraphNode;
-/** 创建图片节点。 */
-declare const createImageNode: (src: string, alt?: string, caption?: string) => RichTextImageNode;
-/** 创建水平分隔线节点。 */
-declare const createHorizontalRuleNode: () => RichTextHorizontalRuleNode;
-/** 创建引用块节点。 */
-declare const createBlockquoteNode: (nodes: RichTextNode[]) => RichTextBlockquoteNode;
-/** 创建列表节点。 */
-declare const createListNode: (ordered: boolean, items: RichTextListItemNode[]) => RichTextListNode;
-/** 创建列表项节点。 */
-declare const createListItemNode: (nodes: RichTextNode[]) => RichTextListItemNode;
-/** 创建代码块节点。 */
-declare const createCodeBlockNode: (content: string, language?: string) => RichTextCodeBlockNode;
-/** 创建链接卡片节点。 */
-declare const createLinkCardNode: (title: string, url: string, options?: {
-  cardType?: string;
-  meta?: Record<string, any>;
-}) => RichTextLinkCardNode;
-/**
- * 创建 hashtag 节点。
- *
- * 纯文本高亮，不带任何图标。适用于抖音等平台的 #话题# 展示。
- */
-declare const createHashtagNode: (text: string) => RichTextHashtagNode;
-/**
- * 合并相邻文本节点并丢弃空文本节点。
- *
- * 这样 core 可以按匹配过程简单 push 节点，最后统一整理，避免前端拿到碎片过多的数据。
- */
-declare const normalizeRichTextNodes: (nodes: RichTextNode[]) => RichTextNode[];
-/**
- * 从富文本文档中提取纯文本内容。
- *
- * 遍历所有节点，收集包含 text 字段的文本内容。
- * lineBreak 节点映射为空格（不参与长度计数），图片节点被忽略。
- */
-declare const extractRichTextPlainText: (document: RichTextDocument) => string;
-/**
- * 创建富文本文档。
- *
- * 这里不会生成任何 HTML，只返回可序列化 JSON，适合作为 core 到 template 的数据边界。
- */
-declare const createRichTextDocument: (nodes: RichTextNode[], options?: {
-  platform?: string;
-}) => RichTextDocument;
-//#endregion
 //#region ../richtext/src/react/index.d.ts
 /**
  * 将富文本文档渲染成 React 节点。
@@ -340,4 +265,4 @@ declare const createRichTextDocument: (nodes: RichTextNode[], options?: {
  */
 declare const renderRichTextToReact: (document: RichTextDocument, options?: RichTextRenderOptions) => ReactNode;
 //#endregion
-export { RichTextViewPictureNode as $, RichTextDocument as A, RichTextLinkCardNode as B, createWebLinkNode as C, RichTextBlockNode as D, RichTextAtNode as E, RichTextHorizontalRuleNode as F, RichTextNode as G, RichTextListNode as H, RichTextImageNode as I, RichTextRenderOptions as J, RichTextNodeStyleConfig as K, RichTextInlineNode as L, RichTextEmojiNode as M, RichTextHashtagNode as N, RichTextBlockquoteNode as O, RichTextHeadingNode as P, RichTextTopicNode as Q, RichTextInlineStyle as R, createVoteNode as S, normalizeRichTextNodes as T, RichTextLotteryNode as U, RichTextListItemNode as V, RichTextMentionNode as W, RichTextSearchKeywordStyleConfig as X, RichTextSearchKeywordNode as Y, RichTextTextNode as Z, createRichTextDocument as _, createEmojiNode as a, createTopicNode as b, createHorizontalRuleNode as c, createLinkCardNode as d, RichTextVoteNode as et, createListItemNode as f, createParagraphNode as g, createMentionNode as h, createCodeBlockNode as i, RichTextEmojiDefinition as j, RichTextCodeBlockNode as k, createImageNode as l, createLotteryNode as m, createAtNode as n, createHashtagNode as o, createListNode as p, RichTextParagraphNode as q, createBlockquoteNode as r, createHeadingNode as s, renderRichTextToReact as t, RichTextWebLinkNode as tt, createLineBreakNode as u, createSearchKeywordNode as v, extractRichTextPlainText as w, createViewPictureNode as x, createTextNode as y, RichTextLineBreakNode as z };
+export { RichTextVoteNode as A, RichTextParagraphNode as C, RichTextTextNode as D, RichTextSearchKeywordStyleConfig as E, RichTextTopicNode as O, RichTextNodeStyleConfig as S, RichTextSearchKeywordNode as T, RichTextListItemNode as _, RichTextCodeBlockNode as a, RichTextMentionNode as b, RichTextEmojiNode as c, RichTextHorizontalRuleNode as d, RichTextImageNode as f, RichTextLinkCardNode as g, RichTextLineBreakNode as h, RichTextBlockquoteNode as i, RichTextWebLinkNode as j, RichTextViewPictureNode as k, RichTextHashtagNode as l, RichTextInlineStyle as m, RichTextAtNode as n, RichTextDocument as o, RichTextInlineNode as p, RichTextBlockNode as r, RichTextEmojiDefinition as s, renderRichTextToReact as t, RichTextHeadingNode as u, RichTextListNode as v, RichTextRenderOptions as w, RichTextNode as x, RichTextLotteryNode as y };
