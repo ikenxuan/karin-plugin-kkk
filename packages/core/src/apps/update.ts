@@ -21,6 +21,7 @@ import { Config } from '@/module/utils/Config'
 import { wrapWithErrorHandler } from '@/module/utils/ErrorHandler'
 import { parseReleaseChannel, RELEASE_CHANNEL_LABEL } from '@/module/utils/releaseChannel'
 import { isSemverGreater } from '@/module/utils/semver'
+import { isUpdateVersionNewer } from '@/module/utils/updateVersion'
 
 /** 更新提醒的订阅渠道（与面板 UpdateNotifyChannels 可选项一致） */
 const UPDATE_CHANNELS = ['stable', 'beta', 'rc'] as const
@@ -79,13 +80,13 @@ const Handler = async () => {
   // 新版本判定与面板同款改按构建时间线——渠道发布节点晚于本机构建时间即为新版本；
   // 找不到发布节点时回退 semver 比较
   const canaryInfo = installedIsCanary ? await fetchCanaryInfo() : null
-  const isNewVersion = (version: string): boolean => {
-    if (installedIsCanary && installedBuildTime !== undefined) {
-      const releaseNode = canaryInfo?.nodes.find((n) => n.message.includes(version))
-      if (releaseNode) return releaseNode.time > installedBuildTime
-    }
-    return isSemverGreater(version, Root.pluginVersion)
-  }
+  const isNewVersion = (version: string): boolean =>
+    isUpdateVersionNewer({
+      installedVersion: Root.pluginVersion,
+      remoteVersion: version,
+      installedBuildTimestamp: installedBuildTime,
+      releaseNodes: canaryInfo?.nodes
+    })
 
   // 逐渠道判定并上锁：该渠道有新版本且未曾推送过 → 记为待推送并写入该渠道的锁
   // （锁在发送前写入，渲染/发送失败也不会反复重推同一版本）
@@ -369,7 +370,6 @@ const getUpdateHelpImage = async (e: Message) => {
   const canaryInfo = await fetchCanaryInfo()
 
   // 金丝雀用户的时间线比较基准：本机构建时间与构建指纹（build-metadata）
-  const installedIsCanary = parseReleaseChannel(Root.pluginVersion) === 'Canary'
   const build = getBuildMetadata()
   const installedBuildTime = build?.buildTimestamp
 
@@ -383,16 +383,17 @@ const getUpdateHelpImage = async (e: Message) => {
     const version = distTags[def.tag]
     if (!version) return { ...def, status: 'missing' as const }
 
-    // 金丝雀用户：semver 的 ASCII 序（beta < canary）对跨渠道比较无意义，
-    // 改按构建时间线——渠道的发布节点（release 提交）晚于本机构建时间即为有新版本；
-    // 找不到发布节点（如历史遗留 tag）时回退 semver 比较
-    if (installedIsCanary && installedBuildTime !== undefined) {
-      const releaseNode = canaryInfo?.nodes.find((n) => n.message.includes(version))
-      if (releaseNode) {
-        return { ...def, status: 'ok' as const, version, hasUpdate: releaseNode.time > installedBuildTime }
-      }
+    return {
+      ...def,
+      status: 'ok' as const,
+      version,
+      hasUpdate: isUpdateVersionNewer({
+        installedVersion: Root.pluginVersion,
+        remoteVersion: version,
+        installedBuildTimestamp: installedBuildTime,
+        releaseNodes: canaryInfo?.nodes
+      })
     }
-    return { ...def, status: 'ok' as const, version, hasUpdate: isSemverGreater(version, Root.pluginVersion) }
   })
 
   // 金丝雀行：最新 main 构建；canary 用户比对本机构建指纹判定有无新构建
@@ -442,7 +443,17 @@ const handleKkkUpdate = wrapWithErrorHandler(
       return
     }
 
-    if (!isSemverGreater(remote, local)) {
+    const build = getBuildMetadata()
+    const installedIsCanary = parseReleaseChannel(local) === 'Canary'
+    const canaryInfo = installedIsCanary && build?.buildTimestamp !== undefined ? await fetchCanaryInfo() : null
+    const isNewVersion = isUpdateVersionNewer({
+      installedVersion: local,
+      remoteVersion: remote,
+      installedBuildTimestamp: build?.buildTimestamp,
+      releaseNodes: canaryInfo?.nodes
+    })
+
+    if (!isNewVersion) {
       // 降级更新：单线程 main 模型下旧版本会覆盖新代码，必须二次确认
       e.reply(
         [
