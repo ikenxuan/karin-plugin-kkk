@@ -1,6 +1,11 @@
 import fs from 'node:fs'
 
-import { type DouyinEmojiListResponse, type DouyinVideoWorkResponse } from '@ikenxuan/amagi'
+import {
+  type DouyinEmojiListResponse,
+  type DouyinMixAwemeResponse,
+  type DouyinUserVideoListResponse,
+  type DouyinVideoWorkResponse
+} from '@ikenxuan/amagi'
 import type { RichTextEmojiDefinition } from '@kkk/richtext'
 import type { DouyinUserVideoListData } from '@template/template/douyin/user_profile/components/types'
 import { format } from 'date-fns'
@@ -45,7 +50,7 @@ import { burnDouyinDanmaku, type DouyinDanmakuElem } from '@/platform/douyin/dan
 import { pickChromiumImageUrl } from '@/platform/douyin/image'
 import { renderWorkImage } from '@/platform/douyin/push/render'
 import { toDouyinShortUrl } from '@/platform/douyin/shortUrl'
-import { buildDouyinWorkDetail, mergeDouyinArticleInfo } from '@/platform/douyin/types'
+import { buildDouyinWorkDetail, mergeDouyinArticleInfo, type DouyinAwemeImage } from '@/platform/douyin/types'
 import { douyinProcessVideos, type dyVideo, buildDouyinPlayUrl } from '@/platform/douyin/videoQuality'
 import { getDouyinLiveImageSendPolicy } from '@/platform/douyin/workType'
 import { DouyinDataTypes, DouyinIdData } from '@/types'
@@ -172,7 +177,7 @@ export class DouYin extends Base {
               const images = workData.data.aweme_detail.images ?? []
 
               // 检查是否包含 live 图（clip_type !== 2）
-              const hasLiveImage = images.some((item) => (item.clip_type ?? 2) !== 2)
+              const hasLiveImage = images.some((item: DouyinAwemeImage) => (item.clip_type ?? 2) !== 2)
 
               if (hasLiveImage) {
                 // 包含 live 图，需要特殊处理
@@ -634,6 +639,10 @@ export class DouYin extends Base {
           g_title = title
           mp4size = (selectedVideo.play_addr.data_size / (1024 * 1024)).toFixed(2)
         }
+        const isByteVC1Video = selectedVideo?.is_bytevc1 === 1
+        if (isByteVC1Video) {
+          logger.debug('[抖音] 检测到 ByteVC1 视频源，发送前会转码为 H.264/AAC')
+        }
 
         if (Config.douyin.sendContent.includes('info')) {
           if (Config.douyin.videoInfoMode === 'text') {
@@ -646,7 +655,7 @@ export class DouYin extends Base {
               isVideo ? detail.video?.animated_cover?.url_list : undefined,
               isVideo ? detail.video?.cover?.url_list : undefined,
               isVideo ? detail.video?.origin_cover?.url_list : undefined,
-              !isVideo && !isArticle ? detail.images?.flatMap((image) => image.url_list) : undefined
+              !isVideo && !isArticle ? detail.images?.flatMap((image: DouyinAwemeImage) => image.url_list) : undefined
             )
             const coverUrl = coverImageUrl ? await processImageUrl(coverImageUrl, detail.desc) : ''
             const contentMap = {
@@ -777,13 +786,20 @@ export class DouYin extends Base {
             if (videoFile.filepath) {
               const resultPath = Common.tempDri.video + `Douyin_Result_${Date.now()}.mp4`
               logger.mark(`[抖音] 开始烧录 ${danmakuList.length} 条弹幕...`)
-              const success = await burnDouyinDanmaku(videoFile.filepath, danmakuList, resultPath, {
-                danmakuArea: Config.douyin.danmakuArea,
-                verticalMode: Config.douyin.verticalMode,
-                videoCodec: Config.douyin.videoCodec,
-                danmakuFontSize: Config.douyin.danmakuFontSize,
-                danmakuOpacity: Config.douyin.danmakuOpacity
-              })
+              let success = false
+              try {
+                success = await burnDouyinDanmaku(videoFile.filepath, danmakuList, resultPath, {
+                  danmakuArea: Config.douyin.danmakuArea,
+                  verticalMode: Config.douyin.verticalMode,
+                  videoCodec: isByteVC1Video ? 'h264' : Config.douyin.videoCodec,
+                  ...(isByteVC1Video ? { audioCodec: 'aac-lc' as const } : {}),
+                  danmakuFontSize: Config.douyin.danmakuFontSize,
+                  danmakuOpacity: Config.douyin.danmakuOpacity
+                })
+              } catch (error) {
+                if (!isByteVC1Video) throw error
+                logger.warn('[抖音] ByteVC1 弹幕烧录异常，将回退到原视频并执行兼容性转码', error)
+              }
               if (success) {
                 const filePath = Common.tempDri.video + `${Config.app.removeCache ? 'tmp_' + Date.now() : g_title}.mp4`
                 fs.renameSync(resultPath, filePath)
@@ -797,6 +813,12 @@ export class DouYin extends Base {
                 } else {
                   await uploadFile(this.e, { filepath: filePath, totalBytes: fileSizeInMB, originTitle: g_title || '' }, '')
                 }
+              } else if (isByteVC1Video) {
+                await Common.removeFile(resultPath, true)
+                const fileSizeInMB = Number((videoFile.totalBytes / (1024 * 1024)).toFixed(2))
+                await uploadFile(this.e, { filepath: videoFile.filepath, totalBytes: fileSizeInMB, originTitle: g_title || '' }, '', {
+                  forceH264: true
+                })
               } else {
                 await Common.removeFile(videoFile.filepath, true)
               }
@@ -817,7 +839,8 @@ export class DouYin extends Base {
                 }
               },
               {
-                message_id: this.e.messageId
+                message_id: this.e.messageId,
+                ...(isByteVC1Video ? { forceH264: true } : {})
               }
             )
           }
@@ -837,32 +860,34 @@ export class DouYin extends Base {
         const user = userProfileData.data.user
 
         // 转换视频列表数据
-        const videos: DouyinUserVideoListData['videos'] = rawData.data.aweme_list.map((aweme, index) => {
-          const isVideo = aweme.aweme_type === 0 || aweme.media_type === 0
+        const videos: DouyinUserVideoListData['videos'] = rawData.data.aweme_list.map(
+          (aweme: DouyinUserVideoListResponse['aweme_list'][number], index: number) => {
+            const isVideo = aweme.aweme_type === 0 || aweme.media_type === 0
 
-          return {
-            aweme_id: aweme.aweme_id,
-            is_top: aweme.is_top === 1,
-            title: aweme.desc || aweme.item_title || '无标题',
-            cover: pickChromiumImageUrl(aweme.video.cover.url_list) ?? '',
-            duration: aweme.video?.duration || 0,
-            create_time: aweme.create_time,
-            statistics: {
-              like_count: aweme.statistics.digg_count,
-              comment_count: aweme.statistics.comment_count,
-              share_count: aweme.statistics.share_count,
-              collect_count: aweme.statistics.collect_count
-            },
-            is_video: isVideo,
-            index: index + 1,
-            music: aweme.music
-              ? {
-                  title: aweme.music.title || '',
-                  author: aweme.music.author || ''
-                }
-              : undefined
+            return {
+              aweme_id: aweme.aweme_id,
+              is_top: aweme.is_top === 1,
+              title: aweme.desc || aweme.item_title || '无标题',
+              cover: pickChromiumImageUrl(aweme.video.cover.url_list) ?? '',
+              duration: aweme.video?.duration || 0,
+              create_time: aweme.create_time,
+              statistics: {
+                like_count: aweme.statistics.digg_count,
+                comment_count: aweme.statistics.comment_count,
+                share_count: aweme.statistics.share_count,
+                collect_count: aweme.statistics.collect_count
+              },
+              is_video: isVideo,
+              index: index + 1,
+              music: aweme.music
+                ? {
+                    title: aweme.music.title || '',
+                    author: aweme.music.author || ''
+                  }
+                : undefined
+            }
           }
-        })
+        )
 
         const displayVideos = videos.slice(0, 16)
         const timeoutSeconds = 120
@@ -939,7 +964,7 @@ export class DouYin extends Base {
         // 只有短剧带计划总集数 total_episode，普通合集只有 updated_to_episode
         const isPlaylet = typeof mixInfo.statis.total_episode === 'number'
         const totalEpisode = isPlaylet ? mixInfo.statis.total_episode : mixInfo.statis.updated_to_episode
-        const episodes = awemeList.map((aweme) => ({
+        const episodes = awemeList.map((aweme: DouyinMixAwemeResponse['aweme_list'][number]) => ({
           episode: aweme.mix_info.statis.current_episode,
           aweme_id: aweme.aweme_id,
           // 末尾的话题标签对选集没用
@@ -972,9 +997,18 @@ export class DouYin extends Base {
               verified: !!author.custom_verify || !!author.enterprise_verify_reason
             },
             statistics: {
-              play_count: awemeList.reduce((sum, aweme) => sum + aweme.statistics.play_count, 0),
-              digg_count: awemeList.reduce((sum, aweme) => sum + aweme.statistics.digg_count, 0),
-              collect_count: awemeList.reduce((sum, aweme) => sum + aweme.statistics.collect_count, 0)
+              play_count: awemeList.reduce(
+                (sum: number, aweme: DouyinMixAwemeResponse['aweme_list'][number]) => sum + aweme.statistics.play_count,
+                0
+              ),
+              digg_count: awemeList.reduce(
+                (sum: number, aweme: DouyinMixAwemeResponse['aweme_list'][number]) => sum + aweme.statistics.digg_count,
+                0
+              ),
+              collect_count: awemeList.reduce(
+                (sum: number, aweme: DouyinMixAwemeResponse['aweme_list'][number]) => sum + aweme.statistics.collect_count,
+                0
+              )
             },
             episodes: displayEpisodes,
             timeoutSeconds,

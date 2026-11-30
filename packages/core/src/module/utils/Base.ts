@@ -3,7 +3,15 @@ import fs from 'node:fs'
 import karin, { type Contact, Message, segment } from 'node-karin'
 import type { AxiosHeaders, AxiosRequestConfig, Method, RawAxiosRequestHeaders } from 'node-karin/axios'
 
-import { baseHeaders, Common, compressVideo, extractTotalBytesFromHeaders, getMediaDuration, Networks } from '@/module/utils'
+import {
+  baseHeaders,
+  Common,
+  compressVideo,
+  extractTotalBytesFromHeaders,
+  getMediaDuration,
+  Networks,
+  transcodeVideoToH264
+} from '@/module/utils'
 import { Config } from '@/module/utils/Config'
 import { logger } from '@/module/utils/logger'
 import type { pushlistConfig } from '@/types/config/pushlist'
@@ -11,6 +19,8 @@ import type { pushlistConfig } from '@/types/config/pushlist'
 import { AmagiBase } from './amagiClient'
 
 type uploadFileOptions = {
+  /** 是否在上传前转为 H.264/AAC */
+  forceH264?: boolean
   /** 是否使用群文件上传 */
   useGroupFile?: boolean
   /** 消息ID，如果有，则将使用该消息ID制作回复元素 */
@@ -196,8 +206,7 @@ export const Count = (count: number): string => {
  * @returns
  */
 export const uploadFile = async (event: Message, file: fileInfo, videoUrl: string, options?: uploadFileOptions): Promise<boolean> => {
-  let sendStatus: boolean = true
-  let File: string
+  let sourceFilePathForFallback: string | undefined
   let newFileSize = file.totalBytes
   let selfId: string
   let contact: Contact
@@ -231,61 +240,139 @@ export const uploadFile = async (event: Message, file: fileInfo, videoUrl: strin
     // 执行压缩
     const startTime = Date.now()
     const outputPath = `${Common.tempDri.video}tmp_${Date.now()}.mp4`
-    await compressVideo({ inputPath: file.filepath, outputPath, targetBitrate })
-    file.filepath = outputPath
+    const inputPath = file.filepath
+    const forceH264 = options?.forceH264 === true
+    let compressed = false
+    try {
+      compressed = await compressVideo({ inputPath, outputPath, targetBitrate, compatibleOutput: forceH264, removeSource: !forceH264 })
+    } catch (error) {
+      if (!forceH264) throw error
+      logger.warn(`ByteVC1 视频压缩异常，保留原视频继续发送: ${inputPath}`, error)
+    }
     const endTime = Date.now()
-    // 再次检查大小
-    newFileSize = await Common.getVideoFileSize(file.filepath)
-    logger.debug(
-      `原始视频大小为: ${file.totalBytes.toFixed(1)} MB, ${logger.green(`经 FFmpeg 压缩后最终视频大小为: ${newFileSize.toFixed(1)} MB，原视频文件已删除`)}`
-    )
+    let compressedSize: number | undefined
+    if (compressed && forceH264) {
+      try {
+        compressedSize = await Common.getVideoFileSize(outputPath)
+      } catch (error) {
+        logger.warn(`ByteVC1 压缩结果不可用，保留原视频继续发送: ${inputPath}`, error)
+      }
+    }
 
-    const message2 = [
-      segment.text(`压缩后最终视频大小为: ${newFileSize.toFixed(1)} MB，压缩耗时：${((endTime - startTime) / 1000).toFixed(1)} 秒`),
-      segment.reply(msg1.messageId)
-    ]
-    await karin.sendMsg(selfId, contact, message2)
+    if ((compressed || !forceH264) && (!forceH264 || compressedSize !== undefined)) {
+      file.filepath = outputPath
+      if (forceH264) {
+        sourceFilePathForFallback = inputPath
+        newFileSize = compressedSize!
+      } else {
+        newFileSize = await Common.getVideoFileSize(file.filepath)
+      }
+      const sourceFileStatus = forceH264 ? '原视频文件保留用于发送失败回退' : '原视频文件已删除'
+      logger.debug(
+        `原始视频大小为: ${file.totalBytes.toFixed(1)} MB, ${logger.green(`经 FFmpeg 压缩后最终视频大小为: ${newFileSize.toFixed(1)} MB，${sourceFileStatus}`)}`
+      )
+
+      const message2 = [
+        segment.text(`压缩后最终视频大小为: ${newFileSize.toFixed(1)} MB，压缩耗时：${((endTime - startTime) / 1000).toFixed(1)} 秒`),
+        segment.reply(msg1.messageId)
+      ]
+      await karin.sendMsg(selfId, contact, message2)
+    } else {
+      await Common.removeFile(outputPath, true)
+      logger.warn(`ByteVC1 视频压缩失败，保留原视频继续发送: ${file.filepath}`)
+      await karin.sendMsg(selfId, contact, [segment.text('视频压缩失败，保留原视频继续发送'), segment.reply(msg1.messageId)])
+    }
+  } else if (options?.forceH264) {
+    const inputPath = file.filepath
+    const outputPath = `${Common.tempDri.video}tmp_${Date.now()}.mp4`
+    const transcoded = await transcodeVideoToH264({ inputPath, outputPath })
+
+    if (transcoded) {
+      try {
+        newFileSize = await Common.getVideoFileSize(outputPath)
+        file.filepath = outputPath
+        sourceFilePathForFallback = inputPath
+        logger.debug(`ByteVC1 视频已转为 H.264/AAC: ${outputPath}`)
+      } catch (error) {
+        await Common.removeFile(outputPath, true)
+        logger.warn(`ByteVC1 转码结果不可用，保留原视频继续发送: ${inputPath}`, error)
+      }
+    } else {
+      logger.warn(`ByteVC1 视频转码失败，保留原视频继续发送: ${inputPath}`)
+    }
   }
 
-  // 判断是否使用群文件上传
-  if (options) {
-    options.useGroupFile = Config.app.usegroupfile && newFileSize > Config.app.groupfilevalue
-  }
+  const sendVideoFile = async (filePath: string, fileSize: number): Promise<boolean> => {
+    if (options) {
+      options.useGroupFile = Config.app.usegroupfile && fileSize > Config.app.groupfilevalue
+    }
 
-  if (Config.app.videoSendMode === 'base64' && !options?.useGroupFile) {
-    const videoBuffer = fs.readFileSync(file.filepath)
-    File = `base64://${videoBuffer.toString('base64')}`
-    logger.mark(`已开启视频文件 base64转换 正在进行${logger.yellow('base64转换中')}...`)
-  } else File = options?.useGroupFile ? file.filepath : `file://${file.filepath}`
+    let fileContent: string
+    if (Config.app.videoSendMode === 'base64' && !options?.useGroupFile) {
+      const videoBuffer = fs.readFileSync(filePath)
+      fileContent = `base64://${videoBuffer.toString('base64')}`
+      logger.mark(`已开启视频文件 base64转换 正在进行${logger.yellow('base64转换中')}...`)
+    } else fileContent = options?.useGroupFile ? filePath : `file://${filePath}`
 
-  try {
     // 是主动消息
     if (options?.active) {
       if (options.useGroupFile) {
         // 是群文件
         const bot = karin.getBot(String(options.activeOption?.uin))!
-        logger.mark(`${logger.blue('主动消息:')} 视频大小: ${newFileSize.toFixed(1)}MB 正在通过${logger.yellow('bot.uploadFile')}回复...`)
-        await bot.uploadFile(contact, File, file.originTitle ? `${file.originTitle}.mp4` : `${File.split('/').pop()}`)
+        logger.mark(`${logger.blue('主动消息:')} 视频大小: ${fileSize.toFixed(1)}MB 正在通过${logger.yellow('bot.uploadFile')}回复...`)
+        await bot.uploadFile(contact, fileContent, file.originTitle ? `${file.originTitle}.mp4` : `${fileContent.split('/').pop()}`)
       } else {
         // 不是群文件
-        logger.mark(`${logger.blue('主动消息:')} 视频大小: ${newFileSize.toFixed(1)}MB 正在通过${logger.yellow('karin.sendMsg')}回复...`)
-        const status = await karin.sendMsg(selfId, contact, [segment.video(File)], { retryCount: 0 })
-        sendStatus = status.messageId ? true : false
+        logger.mark(`${logger.blue('主动消息:')} 视频大小: ${fileSize.toFixed(1)}MB 正在通过${logger.yellow('karin.sendMsg')}回复...`)
+        const status = await karin.sendMsg(selfId, contact, [segment.video(fileContent)], { retryCount: 0 })
+        return Boolean(status.messageId)
       }
+    } else if (options?.useGroupFile) {
+      // 是文件
+      logger.mark(`${logger.blue('被动消息:')} 视频大小: ${fileSize.toFixed(1)}MB 正在通过${logger.yellow('e.bot.uploadFile')}回复...`)
+      await event.bot.uploadFile(
+        event.contact,
+        fileContent,
+        file.originTitle ? `${file.originTitle}.mp4` : `${fileContent.split('/').pop()}`
+      )
     } else {
-      // 不是主动消息
-      if (options?.useGroupFile) {
-        // 是文件
-        logger.mark(`${logger.blue('被动消息:')} 视频大小: ${newFileSize.toFixed(1)}MB 正在通过${logger.yellow('e.bot.uploadFile')}回复...`)
-        await event.bot.uploadFile(event.contact, File, file.originTitle ? `${file.originTitle}.mp4` : `${File.split('/').pop()}`)
-      } else {
-        // 不是文件
-        logger.mark(`${logger.blue('被动消息:')} 视频大小: ${newFileSize.toFixed(1)}MB 正在通过${logger.yellow('e.reply')}回复...`)
-        const status = await event.reply(segment.video(File) || videoUrl)
-        sendStatus = status.messageId ? true : false
-      }
+      // 不是文件
+      logger.mark(`${logger.blue('被动消息:')} 视频大小: ${fileSize.toFixed(1)}MB 正在通过${logger.yellow('e.reply')}回复...`)
+      const status = await event.reply(segment.video(fileContent) || videoUrl)
+      return Boolean(status.messageId)
     }
-    return sendStatus
+
+    return true
+  }
+
+  const sendWithSourceFallback = async (): Promise<boolean> => {
+    if (!sourceFilePathForFallback) return await sendVideoFile(file.filepath, newFileSize)
+
+    let sendStatus = false
+    try {
+      sendStatus = await sendVideoFile(file.filepath, newFileSize)
+    } catch (error) {
+      logger.warn(`ByteVC1 兼容性视频发送失败，将回退原视频: ${file.filepath}`, error)
+    }
+
+    if (sendStatus) {
+      await Common.removeFile(sourceFilePathForFallback, true)
+      sourceFilePathForFallback = undefined
+      return true
+    }
+
+    const originalPath = sourceFilePathForFallback
+    const transcodedPath = file.filepath
+    sourceFilePathForFallback = undefined
+    logger.warn(`ByteVC1 兼容性视频发送未成功，将回退原视频: ${originalPath}`)
+    await Common.removeFile(transcodedPath, true)
+    file.filepath = originalPath
+    newFileSize = file.totalBytes
+    return await sendVideoFile(file.filepath, newFileSize)
+  }
+
+  try {
+    return await sendWithSourceFallback()
   } catch (error) {
     if (options && options.active === false) {
       await event.reply('视频文件上传失败' + JSON.stringify(error, null, 2))

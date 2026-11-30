@@ -267,6 +267,7 @@ export interface CompressVideoOptions {
   maxRate?: number
   bufSize?: number
   crf?: number
+  compatibleOutput?: boolean
   removeSource?: boolean
 }
 
@@ -279,11 +280,15 @@ export async function compressVideo(options: CompressVideoOptions): Promise<bool
     maxRate = targetBitrate * 1.5,
     bufSize = targetBitrate * 2,
     crf = 35,
+    compatibleOutput = false,
     removeSource = true
   } = options
 
+  const compatibilityParams = compatibleOutput
+    ? '-map 0:v:0 -map "0:a?" -pix_fmt yuv420p -tag:v avc1 -c:a aac -profile:a aac_low -b:a 128k -movflags +faststart '
+    : ''
   const result = await ffmpeg(
-    `-y -i "${inputPath}" -b:v ${targetBitrate}k -maxrate ${maxRate}k -bufsize ${bufSize}k ` +
+    `-y -i "${inputPath}" ${compatibilityParams}-b:v ${targetBitrate}k -maxrate ${maxRate}k -bufsize ${bufSize}k ` +
       `-crf ${crf} -preset medium -c:v libx264 ` +
       "-vf \"scale='if(gte(iw/ih,16/9),1280,-1)':'if(gte(iw/ih,16/9),-1,720)',scale=ceil(iw/2)*2:ceil(ih/2)*2\" " +
       `"${outputPath}"`
@@ -296,6 +301,35 @@ export async function compressVideo(options: CompressVideoOptions): Promise<bool
     logger.error(`视频压缩失败: ${inputPath}`, result)
   }
   return result.status
+}
+
+export interface TranscodeVideoToH264Options {
+  inputPath: string
+  outputPath: string
+}
+
+/** 将视频转为兼容性较高的 H.264/AAC，不改变画面尺寸。 */
+export async function transcodeVideoToH264(options: TranscodeVideoToH264Options): Promise<boolean> {
+  const { inputPath, outputPath } = options
+  const command =
+    `-y -i "${inputPath}" -map 0:v:0 -map "0:a?" ` +
+    `-c:v libx264 -preset medium -crf 23 -pix_fmt yuv420p -tag:v avc1 ` +
+    `-c:a aac -profile:a aac_low -b:a 128k -movflags +faststart "${outputPath}"`
+
+  try {
+    const result = await ffmpeg(command)
+    if (result.status) {
+      logger.debug(`视频兼容性转码成功: ${outputPath}`)
+      return true
+    }
+
+    logger.warn(`视频兼容性转码失败，保留原文件: ${inputPath}`, result)
+  } catch (error) {
+    logger.warn(`视频兼容性转码异常，保留原文件: ${inputPath}`, error)
+  }
+
+  await Common.removeFile(outputPath, true)
+  return false
 }
 
 // ==================== Live 图合并 ====================

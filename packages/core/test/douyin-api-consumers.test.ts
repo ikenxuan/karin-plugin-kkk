@@ -25,9 +25,19 @@ const runtime = vi.hoisted(() => {
     comments: vi.fn(),
     appFetchCommentReplies: vi.fn()
   }
+  const logger = {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    mark: vi.fn(),
+    yellow: (value: unknown) => String(value),
+    green: (value: unknown) => String(value)
+  }
   return {
     web,
     app,
+    logger,
     client: { douyin: { web, app } },
     config: {
       app: { parseTip: false, removeCache: true },
@@ -37,6 +47,7 @@ const runtime = vi.hoisted(() => {
         numcomment: 3,
         sendContent: [] as string[],
         burnDanmaku: false,
+        videoCodec: 'h265' as 'h264' | 'h265' | 'av1',
         videoInfoMode: 'image',
         displayContent: ['cover'],
         commentImageCollection: false
@@ -49,6 +60,8 @@ const runtime = vi.hoisted(() => {
     parseComments: vi.fn(),
     downloadFile: vi.fn(),
     downloadVideo: vi.fn(),
+    uploadFile: vi.fn(),
+    burnDanmaku: vi.fn(),
     modify: vi.fn(),
     processors: { post: vi.fn(), favorite: vi.fn(), recommend: vi.fn() },
     db: { syncConfigSubscriptions: vi.fn(), getGroupSubscriptions: vi.fn() },
@@ -69,12 +82,16 @@ const utils = vi.hoisted(() => ({
     }
   },
   baseHeaders: {},
-  Common: { tempDri: { video: 'D:/test/video/', images: 'D:/test/images/' } },
+  Common: {
+    tempDri: { video: 'D:/test/video/', images: 'D:/test/images/' },
+    removeFile: vi.fn(async () => true)
+  },
   Count: (value: number) => String(value),
   Render: runtime.render,
   processImageUrl: runtime.processImageUrl,
   downloadFile: runtime.downloadFile,
   downloadVideo: runtime.downloadVideo,
+  uploadFile: runtime.uploadFile,
   cleanOldDynamicCache: runtime.cleanOldDynamicCache,
   douyinDB: runtime.db
 }))
@@ -83,15 +100,7 @@ vi.mock('@/module', () => utils)
 vi.mock('@/module/utils', () => utils)
 vi.mock('@/module/utils/Config', () => ({ Config: { ...runtime.config, Modify: runtime.modify } }))
 vi.mock('@/module/utils/logger', () => ({
-  logger: {
-    debug: vi.fn(),
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-    mark: vi.fn(),
-    yellow: (value: unknown) => String(value),
-    green: (value: unknown) => String(value)
-  }
+  logger: runtime.logger
 }))
 vi.mock('node-karin', () => ({
   default: { ctx: async () => undefined, getAllBotID: () => ['bot-1'] },
@@ -110,7 +119,7 @@ vi.mock('@/platform/douyin/videoQuality', () => ({
   buildDouyinPlayUrl: (address: { url_list: string[] }) => address.url_list[0]
 }))
 vi.mock('@/platform/douyin/shortUrl', () => ({ toDouyinShortUrl: async (target: string) => target }))
-vi.mock('@/platform/douyin/danmaku', () => ({ burnDouyinDanmaku: vi.fn() }))
+vi.mock('@/platform/douyin/danmaku', () => ({ burnDouyinDanmaku: runtime.burnDanmaku }))
 vi.mock('@/platform/douyin/push/post', () => ({ processPostList: runtime.processors.post }))
 vi.mock('@/platform/douyin/push/favorite', () => ({ processFavoriteList: runtime.processors.favorite }))
 vi.mock('@/platform/douyin/push/recommend', () => ({ processRecommendList: runtime.processors.recommend }))
@@ -193,6 +202,7 @@ beforeEach(() => {
   runtime.config.douyin.sendContent = []
   runtime.config.douyin.videoInfoMode = 'image'
   runtime.config.douyin.burnDanmaku = false
+  runtime.config.douyin.videoCodec = 'h265'
   runtime.config.douyin.commentImageCollection = false
   runtime.config.laboratory.douyinApp.dailyWork = false
   runtime.config.laboratory.douyinApp.appComments = false
@@ -216,12 +226,132 @@ beforeEach(() => {
   runtime.parseComments.mockResolvedValue({ CommentsData: [], image_url: [], image_media: [] })
   runtime.downloadFile.mockResolvedValue({})
   runtime.downloadVideo.mockResolvedValue(undefined)
+  runtime.uploadFile.mockResolvedValue(true)
+  runtime.burnDanmaku.mockResolvedValue(false)
   runtime.modify.mockResolvedValue(undefined)
   runtime.cleanOldDynamicCache.mockResolvedValue(0)
   runtime.db.getGroupSubscriptions.mockResolvedValue([])
 })
 
 describe('抖音主解析消费者的 v7 Web API', () => {
+  it('ByteVC1 普通发送将兼容性转码标记传给上传流程', async () => {
+    runtime.config.douyin.sendContent = ['video']
+    const bytevc1Work = {
+      ...videoWork,
+      video: {
+        ...videoWork.video,
+        bit_rate: [{ ...videoWork.video.bit_rate[0], is_bytevc1: 1 }]
+      }
+    }
+    runtime.web.work.mockResolvedValue(success('douyin.parseWork', { aweme_detail: bytevc1Work }))
+    const { event } = createEvent()
+    const data: DouyinIdData = { type: 'one_work', aweme_id: 'bytevc1-work' }
+
+    await new DouYin(event, data).DouyinHandler(data)
+
+    expect(runtime.logger.debug).toHaveBeenCalledWith(expect.stringContaining('检测到 ByteVC1'))
+    expect(runtime.downloadVideo).toHaveBeenCalledWith(
+      event,
+      expect.objectContaining({ video_url: 'https://example.test/video.mp4' }),
+      expect.objectContaining({ forceH264: true })
+    )
+  })
+
+  it('普通视频来源不要求兼容性转码', async () => {
+    runtime.config.douyin.sendContent = ['video']
+    const { event } = createEvent()
+    const data: DouyinIdData = { type: 'one_work', aweme_id: 'h264-work' }
+
+    await new DouYin(event, data).DouyinHandler(data)
+
+    expect(runtime.downloadVideo).toHaveBeenCalledWith(event, expect.any(Object), expect.not.objectContaining({ forceH264: true }))
+  })
+
+  it('ByteVC1 弹幕烧录使用 H.264，失败后保留源文件并尝试兼容性发送', async () => {
+    runtime.config.douyin.sendContent = ['video']
+    runtime.config.douyin.burnDanmaku = true
+    runtime.web.work.mockResolvedValue(
+      success('douyin.parseWork', {
+        aweme_detail: {
+          ...videoWork,
+          video: { ...videoWork.video, bit_rate: [{ ...videoWork.video.bit_rate[0], is_bytevc1: 1 }] }
+        }
+      })
+    )
+    runtime.web.danmaku.mockResolvedValue(
+      success('douyin.danmakuList', { danmaku_list: [{ danmaku_id: 'dm-1', text: '弹幕', offset_time: 0 }] })
+    )
+    runtime.downloadFile.mockResolvedValue({ filepath: 'D:/test/video/source.mp4', totalBytes: 1048576 })
+    runtime.burnDanmaku.mockResolvedValue(false)
+    const { event } = createEvent()
+    const data: DouyinIdData = { type: 'one_work', aweme_id: 'bytevc1-burn-failure' }
+
+    await new DouYin(event, data).DouyinHandler(data)
+
+    expect(runtime.burnDanmaku).toHaveBeenCalledWith(
+      'D:/test/video/source.mp4',
+      expect.any(Array),
+      expect.stringMatching(/Douyin_Result_\d+\.mp4$/),
+      expect.objectContaining({ videoCodec: 'h264', audioCodec: 'aac-lc' })
+    )
+    expect(runtime.uploadFile).toHaveBeenCalledWith(
+      event,
+      expect.objectContaining({ filepath: 'D:/test/video/source.mp4', totalBytes: 1 }),
+      '',
+      { forceH264: true }
+    )
+  })
+
+  it('ByteVC1 弹幕烧录异常时仍回退发送原视频', async () => {
+    runtime.config.douyin.sendContent = ['video']
+    runtime.config.douyin.burnDanmaku = true
+    runtime.web.work.mockResolvedValue(
+      success('douyin.parseWork', {
+        aweme_detail: {
+          ...videoWork,
+          video: { ...videoWork.video, bit_rate: [{ ...videoWork.video.bit_rate[0], is_bytevc1: 1 }] }
+        }
+      })
+    )
+    runtime.web.danmaku.mockResolvedValue(
+      success('douyin.danmakuList', { danmaku_list: [{ danmaku_id: 'dm-1', text: '弹幕', offset_time: 0 }] })
+    )
+    runtime.downloadFile.mockResolvedValue({ filepath: 'D:/test/video/source.mp4', totalBytes: 1048576 })
+    runtime.burnDanmaku.mockRejectedValue(new Error('ffmpeg failed'))
+    const { event } = createEvent()
+    const data: DouyinIdData = { type: 'one_work', aweme_id: 'bytevc1-burn-exception' }
+
+    await expect(new DouYin(event, data).DouyinHandler(data)).resolves.toBe(true)
+
+    expect(runtime.uploadFile).toHaveBeenCalledWith(
+      event,
+      expect.objectContaining({ filepath: 'D:/test/video/source.mp4', totalBytes: 1 }),
+      '',
+      expect.objectContaining({ forceH264: true })
+    )
+  })
+
+  it('普通来源的弹幕烧录继续沿用配置编码器', async () => {
+    runtime.config.douyin.sendContent = ['video']
+    runtime.config.douyin.burnDanmaku = true
+    runtime.web.danmaku.mockResolvedValue(
+      success('douyin.danmakuList', { danmaku_list: [{ danmaku_id: 'dm-1', text: '弹幕', offset_time: 0 }] })
+    )
+    runtime.downloadFile.mockResolvedValue({ filepath: 'D:/test/video/source.mp4', totalBytes: 1048576 })
+    const { event } = createEvent()
+    const data: DouyinIdData = { type: 'one_work', aweme_id: 'h264-burn-failure' }
+
+    await new DouYin(event, data).DouyinHandler(data)
+
+    expect(runtime.burnDanmaku).toHaveBeenCalledWith(
+      'D:/test/video/source.mp4',
+      expect.any(Array),
+      expect.any(String),
+      expect.objectContaining({ videoCodec: 'h265' })
+    )
+    expect(runtime.uploadFile).not.toHaveBeenCalled()
+  })
+
   it('使用 work、comments、userProfile、emojis 和 danmaku，保留参数及响应信封读取', async () => {
     runtime.config.douyin.sendContent = ['info', 'comment', 'video']
     runtime.config.douyin.burnDanmaku = true
