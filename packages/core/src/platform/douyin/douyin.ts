@@ -51,7 +51,7 @@ import { pickChromiumImageUrl } from '@/platform/douyin/image'
 import { renderWorkImage } from '@/platform/douyin/push/render'
 import { toDouyinShortUrl } from '@/platform/douyin/shortUrl'
 import { buildDouyinWorkDetail, mergeDouyinArticleInfo, type DouyinAwemeImage } from '@/platform/douyin/types'
-import { douyinProcessVideos, type dyVideo, buildDouyinPlayUrl } from '@/platform/douyin/videoQuality'
+import { selectDouyinVideoSource, type dyVideo, buildDouyinPlayUrl } from '@/platform/douyin/videoQuality'
 import { getDouyinLiveImageSendPolicy } from '@/platform/douyin/workType'
 import { DouyinDataTypes, DouyinIdData } from '@/types'
 
@@ -627,7 +627,7 @@ export class DouYin extends Base {
           // 只把选中项取到局部变量，不再原地覆盖 video.bit_rate：
           // video 是 aweme_detail.video 的同一个引用，覆盖它会把整个作品详情的视频源列表截断成一项，
           // 污染后面所有拿 Detail_Data 的下游（渲染、推送复用）。
-          selectedVideo = douyinProcessVideos(video.bit_rate, Config.douyin.videoQuality, Config.douyin.maxAutoVideoSize)[0] ?? null
+          selectedVideo = selectDouyinVideoSource(video, Config.douyin.videoQuality, Config.douyin.maxAutoVideoSize)
           if (!selectedVideo) {
             throw new Error(`未找到可用的视频源，aweme_id=${workData.data.aweme_detail.aweme_id}`)
           }

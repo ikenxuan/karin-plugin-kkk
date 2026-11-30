@@ -10,7 +10,7 @@ import { renderFavoriteImage, renderLiveImage, renderRecommendImage, renderWorkI
 import { toDouyinShortUrl } from '@/platform/douyin/shortUrl'
 import { buildDouyinWorkDetail } from '@/platform/douyin/types'
 import type { DouyinWorkDetailData } from '@/platform/douyin/types'
-import { buildDouyinPlayUrl, douyinProcessVideos, type dyVideo } from '@/platform/douyin/videoQuality'
+import { buildDouyinPlayUrl, selectDouyinVideoSource, type dyVideo } from '@/platform/douyin/videoQuality'
 import { getWorkTypeInfo } from '@/platform/douyin/workType'
 
 /** 构建与生产推送一致的作品二维码短链（签发失败回退原链接）。 */
@@ -78,9 +78,7 @@ const handleTestPush = wrapWithErrorHandler(
         const userinfo = await douyinWebApi.userProfile({ sec_uid: aweme.author.sec_uid })
         const Detail_Data = buildDouyinWorkDetail(aweme, { user_info: userinfo.data })
         // 与生产推送一致：先按画质配置选档，二维码链接和卡片清晰度都从选中那一路视频源派生
-        const selectedVideo = aweme.video?.bit_rate?.length
-          ? douyinProcessVideos(aweme.video.bit_rate, Config.douyin.videoQuality)[0]
-          : null
+        const selectedVideo = aweme.video?.bit_rate?.length ? selectDouyinVideoSource(aweme.video, Config.douyin.videoQuality) : null
         const shareLink = await buildWorkShareLink(Detail_Data, selectedVideo)
         images = await renderWorkImage({
           e,
@@ -120,9 +118,7 @@ const handleTestPush = wrapWithErrorHandler(
           /* ignore */
         }
         const Detail_Data = buildDouyinWorkDetail(aweme, { user_info: userinfo.data, author_user_info: authorUserInfo })
-        const selectedVideo = aweme.video?.bit_rate?.length
-          ? douyinProcessVideos(aweme.video.bit_rate, Config.douyin.videoQuality)[0]
-          : null
+        const selectedVideo = aweme.video?.bit_rate?.length ? selectDouyinVideoSource(aweme.video, Config.douyin.videoQuality) : null
         const shareLink = await buildWorkShareLink(Detail_Data, selectedVideo)
         images = await renderFavoriteImage({
           e,
@@ -162,9 +158,7 @@ const handleTestPush = wrapWithErrorHandler(
           /* ignore */
         }
         const Detail_Data = buildDouyinWorkDetail(aweme, { user_info: userinfo.data, author_user_info: authorUserInfo })
-        const selectedVideo = aweme.video?.bit_rate?.length
-          ? douyinProcessVideos(aweme.video.bit_rate, Config.douyin.videoQuality)[0]
-          : null
+        const selectedVideo = aweme.video?.bit_rate?.length ? selectDouyinVideoSource(aweme.video, Config.douyin.videoQuality) : null
         const shareLink = await buildWorkShareLink(Detail_Data, selectedVideo)
         images = await renderRecommendImage({
           e,
