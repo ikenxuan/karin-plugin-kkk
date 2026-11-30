@@ -5,6 +5,7 @@ import { logger } from '@/module/utils/logger'
 
 /** 抖音视频源对象，对应 `aweme_detail.video.bit_rate` 数组项（直接复用 amagi 生成类型，避免手写漂移） */
 export type dyVideo = NonNullable<DouyinVideoWorkResponse['aweme_detail']>['video']['bit_rate'][number]
+type DouyinVideo = NonNullable<DouyinVideoWorkResponse['aweme_detail']>['video']
 
 /** 插件内部使用的清晰度档位，取值域与 `Config.douyin.videoQuality` 保持一致 */
 export type DouyinQualityLevel = '4k' | '2k' | '1080p' | '720p' | '540p'
@@ -40,7 +41,7 @@ const QUALITY_LABEL: Record<DouyinQualityLevel, string> = {
  * @param extra - 原始 JSON 字符串
  * @returns 解析结果，为空或非法 JSON 时返回 null
  */
-const parseVideoExtra = (extra: string | undefined): { definition?: string } | null => {
+const parseVideoExtra = (extra: string | undefined): { definition?: string; v_gear_id?: string } | null => {
   if (!extra) return null
   try {
     return JSON.parse(extra)
@@ -231,4 +232,80 @@ export const douyinProcessVideos = (videos: dyVideo[], videoQuality: string, max
   // 如果都没找到，返回第一个可用视频
   logger.warn('未找到任何匹配的画质，返回默认视频')
   return [mp4Videos[0]]
+}
+
+/** 判断视频档位是否使用 ByteVC2。 */
+const isByteVC2 = (video: dyVideo): boolean => {
+  const videoExtra = parseVideoExtra(video.video_extra)
+  return (
+    video.is_bytevc1 > 1 ||
+    video.play_addr.url_key?.toLowerCase().includes('bytevc2') === true ||
+    videoExtra?.v_gear_id?.toLowerCase().includes('bvc2') === true
+  )
+}
+
+const hasByteVC2Marker = (urlKey: string | undefined): boolean => {
+  const normalizedUrlKey = urlKey?.toLowerCase() ?? ''
+  return normalizedUrlKey.includes('bytevc2') || normalizedUrlKey.includes('bvc2')
+}
+
+const isByteVC2Address = (address: { url_key?: string; url_list?: string[] }, byteVC2Videos: dyVideo[]): boolean =>
+  hasByteVC2Marker(address.url_key) ||
+  byteVC2Videos.some((source) => address.url_list?.some((url) => source.play_addr.url_list.includes(url)))
+
+const createFallbackSource = (
+  video: DouyinVideo,
+  address: NonNullable<DouyinVideo['play_addr_h264']> | NonNullable<DouyinVideo['play_addr_265']>,
+  byteVC2Videos: dyVideo[],
+  isByteVC1: boolean
+): dyVideo | null => {
+  if (!address?.url_list?.[0]) return null
+  if (isByteVC2Address(address, byteVC2Videos)) return null
+
+  const qualityFromUrlKey = address.url_key?.match(/(?:^|_)(4k|2k|\d{3,4}p)(?:_|$)/i)?.[1]?.toLowerCase()
+  const qualityFromDimensions = address.width > 0 && address.height > 0 ? `${Math.min(address.width, address.height)}p` : undefined
+  const quality = qualityFromUrlKey ?? qualityFromDimensions
+  if (!quality) return null
+
+  return {
+    bit_rate: 0,
+    format: 'mp4',
+    FPS: video.bit_rate[0]?.FPS ?? 0,
+    gear_name: quality,
+    HDR_bit: '',
+    HDR_type: '',
+    is_bytevc1: isByteVC1 ? 1 : 0,
+    is_h265: isByteVC1 ? 1 : 0,
+    play_addr: address,
+    quality_type: 0,
+    video_extra: JSON.stringify({ definition: quality })
+  }
+}
+
+/** 排除 ByteVC2 后按画质选择视频源，必要时回退到 H.264 或 ByteVC1 备用流。 */
+export const selectDouyinVideoSource = (video: DouyinVideo, videoQuality: string, maxAutoVideoSize?: number): dyVideo | null => {
+  const byteVC2Videos = video.bit_rate.filter(isByteVC2)
+  const compatibleVideos = video.bit_rate.filter((source) => !isByteVC2(source))
+  const h264Fallback = byteVC2Videos.length > 0 ? createFallbackSource(video, video.play_addr_h264, byteVC2Videos, false) : null
+  const byteVC1Fallback =
+    byteVC2Videos.length > 0 && !h264Fallback ? createFallbackSource(video, video.play_addr_265, byteVC2Videos, true) : null
+  const fallbackSource = h264Fallback ?? byteVC1Fallback
+
+  if (fallbackSource) {
+    const fallbackUrlKey = fallbackSource.play_addr.url_key
+    const fallbackUrl = fallbackSource.play_addr.url_list[0]
+    const alreadyIncluded = compatibleVideos.some(
+      (source) => (fallbackUrlKey && source.play_addr.url_key === fallbackUrlKey) || source.play_addr.url_list[0] === fallbackUrl
+    )
+    if (!alreadyIncluded) compatibleVideos.push(fallbackSource)
+  }
+
+  const selected = douyinProcessVideos(compatibleVideos, videoQuality, maxAutoVideoSize)[0]
+  if (h264Fallback && selected?.play_addr.url_list[0] === h264Fallback.play_addr.url_list[0]) {
+    logger.debug(`检测到 ByteVC2 视频源，改用 H.264 备用流: ${h264Fallback.gear_name}`)
+  } else if (byteVC1Fallback && selected?.play_addr.url_list[0] === byteVC1Fallback.play_addr.url_list[0]) {
+    logger.debug(`检测到 ByteVC2 视频源，无可用 H.264 备用流，改用 ByteVC1 备用流: ${byteVC1Fallback.gear_name}`)
+  }
+
+  return selected ?? null
 }

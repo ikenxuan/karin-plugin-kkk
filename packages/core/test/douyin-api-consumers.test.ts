@@ -31,8 +31,11 @@ const runtime = vi.hoisted(() => {
     warn: vi.fn(),
     error: vi.fn(),
     mark: vi.fn(),
+    blue: (value: unknown) => String(value),
+    cyan: (value: unknown) => String(value),
     yellow: (value: unknown) => String(value),
-    green: (value: unknown) => String(value)
+    green: (value: unknown) => String(value),
+    magenta: (value: unknown) => String(value)
   }
   return {
     web,
@@ -50,6 +53,7 @@ const runtime = vi.hoisted(() => {
         videoCodec: 'h265' as 'h264' | 'h265' | 'av1',
         videoInfoMode: 'image',
         displayContent: ['cover'],
+        push: { parsedynamic: false, shareType: 'web' },
         commentImageCollection: false
       },
       pushlist: { douyin: [] as douyinPushItem[] }
@@ -62,9 +66,14 @@ const runtime = vi.hoisted(() => {
     downloadVideo: vi.fn(),
     uploadFile: vi.fn(),
     burnDanmaku: vi.fn(),
+    getDouyinID: vi.fn(),
+    getLongLink: vi.fn(),
+    sendMsg: vi.fn(),
+    getBot: vi.fn(),
+    contactGroup: vi.fn(),
     modify: vi.fn(),
     processors: { post: vi.fn(), favorite: vi.fn(), recommend: vi.fn() },
-    db: { syncConfigSubscriptions: vi.fn(), getGroupSubscriptions: vi.fn() },
+    db: { syncConfigSubscriptions: vi.fn(), getGroupSubscriptions: vi.fn(), shouldFilter: vi.fn(), addAwemeCache: vi.fn() },
     cleanOldDynamicCache: vi.fn(),
     sendCommentImages: vi.fn()
   }
@@ -92,6 +101,13 @@ const utils = vi.hoisted(() => ({
   downloadFile: runtime.downloadFile,
   downloadVideo: runtime.downloadVideo,
   uploadFile: runtime.uploadFile,
+  Networks: class {
+    url: string
+    constructor(options: { url: string }) {
+      this.url = options.url
+    }
+    getLongLink = () => runtime.getLongLink(this.url)
+  },
   cleanOldDynamicCache: runtime.cleanOldDynamicCache,
   douyinDB: runtime.db
 }))
@@ -103,19 +119,31 @@ vi.mock('@/module/utils/logger', () => ({
   logger: runtime.logger
 }))
 vi.mock('node-karin', () => ({
-  default: { ctx: async () => undefined, getAllBotID: () => ['bot-1'] },
+  default: {
+    ctx: async () => undefined,
+    getAllBotID: () => ['bot-1'],
+    getBot: runtime.getBot,
+    contactGroup: runtime.contactGroup,
+    sendMsg: runtime.sendMsg
+  },
   common: { sleep: async () => undefined, makeForward: (elements: unknown[]) => elements },
   segment: { image: (file: string) => ({ type: 'image', file }), text: (text: string) => ({ type: 'text', text }) },
   mkdirSync: vi.fn()
 }))
 vi.mock('@/module/utils/EmojiReaction', () => ({ createEmojiReactionFlow: vi.fn(), settleEmojiReaction: vi.fn() }))
 vi.mock('@/module/utils/EpisodeSelection', () => ({ EPISODE_SELECTION_PAGE_SIZE: 8, EPISODE_SELECTION_TTL_SECONDS: 110 }))
-vi.mock('@/platform/douyin', () => ({
-  douyinComments: runtime.parseComments,
-  sendDouyinCommentImages: runtime.sendCommentImages
-}))
-vi.mock('@/platform/douyin/videoQuality', () => ({
-  douyinProcessVideos: (videos: unknown[]) => videos,
+vi.mock('@/platform/douyin', async () => {
+  const { buildDouyinPlayUrl, selectDouyinVideoSource } = await import('@/platform/douyin/videoQuality')
+  return {
+    douyinComments: runtime.parseComments,
+    sendDouyinCommentImages: runtime.sendCommentImages,
+    getDouyinID: runtime.getDouyinID,
+    buildDouyinPlayUrl,
+    selectDouyinVideoSource
+  }
+})
+vi.mock('@/platform/douyin/videoQuality', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/platform/douyin/videoQuality')>()),
   buildDouyinPlayUrl: (address: { url_list: string[] }) => address.url_list[0]
 }))
 vi.mock('@/platform/douyin/shortUrl', () => ({ toDouyinShortUrl: async (target: string) => target }))
@@ -227,13 +255,108 @@ beforeEach(() => {
   runtime.downloadFile.mockResolvedValue({})
   runtime.downloadVideo.mockResolvedValue(undefined)
   runtime.uploadFile.mockResolvedValue(true)
+  runtime.getDouyinID.mockResolvedValue({ type: 'one_work' })
+  runtime.getLongLink.mockImplementation(async (url: string) => url)
+  runtime.sendMsg.mockResolvedValue({ message_id: 'push-message-1' })
+  runtime.contactGroup.mockReturnValue({ scene: 'group', peer: 'group-1' })
+  runtime.getBot.mockReturnValue(undefined)
   runtime.burnDanmaku.mockResolvedValue(false)
   runtime.modify.mockResolvedValue(undefined)
   runtime.cleanOldDynamicCache.mockResolvedValue(0)
   runtime.db.getGroupSubscriptions.mockResolvedValue([])
+  runtime.db.shouldFilter.mockResolvedValue(false)
+  runtime.db.addAwemeCache.mockResolvedValue(undefined)
 })
 
 describe('抖音主解析消费者的 v7 Web API', () => {
+  it('App 只返回 ByteVC2 画质档时，下载地址和卡片使用同一个 H.264 备用流', async () => {
+    runtime.config.laboratory.douyinApp.dailyWork = true
+    runtime.config.douyin.sendContent = ['info', 'video']
+    const h264 = {
+      uri: 'video-id',
+      url_key: 'video-id_h264_720p_280794',
+      url_list: ['https://example.test/720p.mp4'],
+      data_size: 704337,
+      width: 720,
+      height: 1418
+    }
+    const work = {
+      ...videoWork,
+      video: {
+        ...videoWork.video,
+        bit_rate: [
+          {
+            format: 'mp4',
+            is_bytevc1: 2,
+            is_h265: 2,
+            video_extra: '{"definition":"540p"}',
+            play_addr: { ...videoWork.video.bit_rate[0].play_addr, url_key: 'video-id_bytevc2_540p_120212' }
+          }
+        ],
+        play_addr_h264: h264
+      }
+    }
+    runtime.app.work.mockResolvedValue(success('douyin.appParseWork', { aweme_detail: work }))
+    const { event } = createEvent()
+    const data: DouyinIdData = { type: 'one_work', aweme_id: '7713778196202668709' }
+
+    await new DouYin(event, data).DouyinHandler(data)
+
+    expect(runtime.downloadVideo).toHaveBeenCalledWith(
+      event,
+      expect.objectContaining({ video_url: h264.url_list[0] }),
+      expect.not.objectContaining({ forceH264: true })
+    )
+    expect(runtime.renderWorkImage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        videoSource: expect.objectContaining({ play_addr: h264 }),
+        shareLink: h264.url_list[0]
+      })
+    )
+  })
+
+  it('ByteVC2 没有 H.264 备用流时改用 play_addr_265 并走 ByteVC1 兼容性转码', async () => {
+    runtime.config.douyin.sendContent = ['video']
+    const bytevc1Fallback = {
+      data_size: 303611,
+      file_cs: 'bytevc1-checksum',
+      file_hash: 'bytevc1-hash',
+      height: 1134,
+      uri: 'video-id-bytevc1',
+      url_key: 'video-id_bytevc1_540p_121038',
+      url_list: ['https://example.test/bytevc1-fallback.mp4'],
+      width: 576
+    }
+    const bytevc2Work = {
+      ...videoWork,
+      video: {
+        ...videoWork.video,
+        bit_rate: [
+          {
+            ...videoWork.video.bit_rate[0],
+            is_bytevc1: 2,
+            is_h265: 2,
+            video_extra: '{"definition":"540p","v_gear_id":"aweme/bvc2_test_high"}',
+            play_addr: { ...videoWork.video.bit_rate[0].play_addr, url_key: 'video-id_bytevc2_540p_120212' }
+          }
+        ],
+        play_addr_h264: undefined,
+        play_addr_265: bytevc1Fallback
+      }
+    }
+    runtime.web.work.mockResolvedValue(success('douyin.parseWork', { aweme_detail: bytevc2Work }))
+    const { event } = createEvent()
+    const data: DouyinIdData = { type: 'one_work', aweme_id: 'bytevc2-without-h264' }
+
+    await expect(new DouYin(event, data).DouyinHandler(data)).resolves.toBe(true)
+
+    expect(runtime.downloadVideo).toHaveBeenCalledWith(
+      event,
+      expect.objectContaining({ video_url: bytevc1Fallback.url_list[0] }),
+      expect.objectContaining({ forceH264: true })
+    )
+  })
+
   it('ByteVC1 普通发送将兼容性转码标记传给上传流程', async () => {
     runtime.config.douyin.sendContent = ['video']
     const bytevc1Work = {
@@ -599,6 +722,57 @@ describe('抖音推送消费者的 v7 Web API', () => {
     expect(item.sec_uid).toBe('author-1')
     expect(runtime.modify).toHaveBeenCalledWith('pushlist', 'douyin', [item])
     expect(runtime.web.userWorks).toHaveBeenCalledWith({ sec_uid: 'author-1', number: 15 })
+  })
+
+  it('ByteVC2 没有 H.264 备用流时，作品推送解析把 play_addr_265 交给 H.264 转码', async () => {
+    runtime.config.douyin.push.parsedynamic = true
+    const bytevc1Fallback = {
+      data_size: 303611,
+      file_cs: 'bytevc1-checksum',
+      file_hash: 'bytevc1-hash',
+      height: 1134,
+      uri: 'video-id-bytevc1',
+      url_key: 'video-id_bytevc1_540p_121038',
+      url_list: ['https://example.test/bytevc1-push-fallback.mp4'],
+      width: 576
+    }
+    const detail = {
+      ...videoWork,
+      video: {
+        ...videoWork.video,
+        play_addr: videoWork.video.bit_rate[0].play_addr,
+        bit_rate: [
+          {
+            ...videoWork.video.bit_rate[0],
+            is_bytevc1: 2,
+            is_h265: 2,
+            video_extra: '{"definition":"540p","v_gear_id":"aweme/bvc2_test_high"}',
+            play_addr: { ...videoWork.video.bit_rate[0].play_addr, url_key: 'video-id_bytevc2_540p_120212' }
+          }
+        ],
+        play_addr_h264: undefined,
+        play_addr_265: bytevc1Fallback
+      }
+    }
+    const pushItem = {
+      pushType: 'post',
+      sec_uid: 'author-1',
+      remark: '作者',
+      create_time: 1700000000,
+      targets: [{ groupId: 'group-1', botId: 'bot-1' }],
+      avatar_img: 'https://example.test/avatar.png',
+      living: false,
+      Detail_Data: detail
+    }
+    const { event } = createEvent()
+
+    await new DouYinpush(event).getdata({ post_aweme: pushItem } as never)
+
+    expect(runtime.downloadVideo).toHaveBeenCalledWith(
+      event,
+      expect.objectContaining({ video_url: bytevc1Fallback.url_list[0] }),
+      expect.objectContaining({ active: true, forceH264: true })
+    )
   })
 
   it('通过 userProfile 渲染订阅列表，保留统计字段与推送类型', async () => {

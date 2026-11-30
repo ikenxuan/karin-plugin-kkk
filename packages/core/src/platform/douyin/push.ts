@@ -26,7 +26,7 @@ import {
 } from '@/module'
 import { Config } from '@/module/utils/Config'
 import { logger } from '@/module/utils/logger'
-import { DouyinIdData, buildDouyinPlayUrl, douyinProcessVideos, type dyVideo, getDouyinID } from '@/platform/douyin'
+import { DouyinIdData, buildDouyinPlayUrl, selectDouyinVideoSource, type dyVideo, getDouyinID } from '@/platform/douyin'
 import type { DouyinListItem } from '@/platform/douyin/types'
 import { getDouyinLiveImageSendPolicy, getWorkTypeDisplayName, getWorkTypeInfo } from '@/platform/douyin/workType'
 import type { douyinPushItem } from '@/types/config/pushlist'
@@ -280,7 +280,7 @@ export class DouYinpush extends Base {
         // 画质选档必须早于渲染和分享链接拼接：卡片上展示的清晰度要和后面实际下载的那一路视频源完全一致，
         // 否则会出现「卡片写 4K、实际下载 720p」的错位。
         if (pushItem.pushType !== 'live' && workTypeInfo.isVideo && pushItem.Detail_Data.video?.bit_rate?.length) {
-          selectedVideo = douyinProcessVideos(pushItem.Detail_Data.video.bit_rate, Config.douyin.videoQuality)[0]
+          selectedVideo = selectDouyinVideoSource(pushItem.Detail_Data.video, Config.douyin.videoQuality)
         }
 
         let workShareLink: string | undefined
@@ -399,21 +399,29 @@ export class DouYinpush extends Base {
                     分享链接：${logger.green(Detail_Data.share_url)}
                     `)
               // 复用渲染前已选好的视频源，卡片展示的清晰度与实际下载的必然一致
-              const videoObj = selectedVideo ?? douyinProcessVideos(Detail_Data.video.bit_rate, Config.douyin.videoQuality)[0]
-              logger.debug('获取精确下载地址')
-              downloadUrl = await new Networks({
-                url: videoObj.play_addr.url_list[0],
-                headers: douyinBaseHeaders
-              }).getLongLink()
-              // 下载视频
-              await downloadVideo(
-                this.e,
-                {
-                  video_url: downloadUrl,
-                  title: { timestampTitle: `tmp_${Date.now()}.mp4`, originTitle: `${Detail_Data.desc}.mp4` }
-                },
-                { active: true, activeOption: { uin: botId, group_id: groupId } }
-              )
+              const videoObj = selectedVideo ?? selectDouyinVideoSource(Detail_Data.video, Config.douyin.videoQuality)
+              if (!videoObj) {
+                logger.warn(`作品 ${Detail_Data.aweme_id} 没有可用视频源，跳过视频推送`)
+              } else {
+                logger.debug('获取精确下载地址')
+                downloadUrl = await new Networks({
+                  url: videoObj.play_addr.url_list[0],
+                  headers: douyinBaseHeaders
+                }).getLongLink()
+                // 下载视频
+                await downloadVideo(
+                  this.e,
+                  {
+                    video_url: downloadUrl,
+                    title: { timestampTitle: `tmp_${Date.now()}.mp4`, originTitle: `${Detail_Data.desc}.mp4` }
+                  },
+                  {
+                    active: true,
+                    ...(videoObj.is_bytevc1 === 1 ? { forceH264: true } : {}),
+                    activeOption: { uin: botId, group_id: groupId }
+                  }
+                )
+              }
             } else if (workTypeInfo.isImage && iddata.type === 'one_work') {
               // 如果新作品是图集或合辑
               // 判断是否为合辑（is_slides）
