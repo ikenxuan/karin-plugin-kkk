@@ -2,6 +2,14 @@
 
 # Changelog
 
+## [2.46.0-beta.3](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0-beta.2...v2.46.0-beta.3) (2026-12-01)
+
+
+### 🐛 错误修复
+
+* **douyin:** 尝试处理一下app的小众视频编码 x2 ([a873283](https://github.com/ikenxuan/karin-plugin-kkk/commit/a873283da67f9ce50fd403731135b92ff33bc0fc))
+* **douyin:** 尝试处理一下app的小众视频编码 ([41dfb2c](https://github.com/ikenxuan/karin-plugin-kkk/commit/41dfb2c70866ac18426dba2d6a82706e84fe939e))
+
 ## [2.46.0-beta.2](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0-beta.1...v2.46.0-beta.2) (2026-11-29)
 
 
