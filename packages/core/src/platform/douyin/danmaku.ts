@@ -57,6 +57,8 @@ export interface DouyinDanmakuOptions {
   removeSource?: boolean
   /** 视频编码格式（默认 h265） */
   videoCodec?: DouyinVideoCodec
+  /** 音频编码格式（默认复制原音轨） */
+  audioCodec?: 'copy' | 'aac-lc'
   /** 弹幕字号（默认 medium） */
   danmakuFontSize?: DouyinDanmakuFontSize
 }
@@ -1119,7 +1121,7 @@ export async function burnDouyinDanmaku(
   outputPath: string,
   options: DouyinDanmakuOptions = {}
 ): Promise<boolean> {
-  const { removeSource = false, verticalMode = 'off', videoCodec = 'h265', scrollTime = 8 } = options
+  const { removeSource = false, verticalMode = 'off', videoCodec = 'h265', audioCodec = 'copy', scrollTime = 8 } = options
 
   if (!fs.existsSync(videoPath)) {
     logger.error(`[DouyinDanmaku] 视频文件不存在: ${videoPath}`)
@@ -1147,12 +1149,13 @@ export async function burnDouyinDanmaku(
   // 编码（使用原视频码率作为目标）
   const encoder = await detectEncoder(videoCodec)
   const encoderParams = getEncoderParams(encoder, sourceBitrate)
+  const audioCodecParams = audioCodec === 'aac-lc' ? '-c:a aac -profile:a aac_low -b:a 128k' : '-c:a copy'
 
   let command: string
   let execCwd: string | undefined
   if (overlays.length === 0) {
     const filter = buildFilter(canvas, assPath)
-    command = `-y -i "${videoPath}" -vf "${filter}" -r ${OUTPUT_FPS} ${encoderParams} -c:a copy "${outputPath}"`
+    command = `-y -i "${videoPath}" -vf "${filter}" -r ${OUTPUT_FPS} ${encoderParams} ${audioCodecParams} "${outputPath}"`
   } else {
     // PNG 是单帧输入，overlay 默认 eof_action=repeat 会保持最后一帧，无需 -loop（looped 输入会导致编码无法终止）
     // 图片弹幕多的时候命令行会超过 Windows cmd 的 8191 字符上限，因此：
@@ -1168,7 +1171,7 @@ export async function burnDouyinDanmaku(
     fs.writeFileSync(graphPath, buildFilterComplex(canvas, toRel(assPath), overlays, inputIndices, scrollTime), 'utf-8')
     tempFiles.push(graphPath)
 
-    command = `-y ${inputArgs.join(' ')} -filter_complex_script "${toRel(graphPath)}" -map "[vout]" -map "0:a?" -r ${OUTPUT_FPS} ${encoderParams} -c:a copy "${toRel(outputPath)}"`
+    command = `-y ${inputArgs.join(' ')} -filter_complex_script "${toRel(graphPath)}" -map "[vout]" -map "0:a?" -r ${OUTPUT_FPS} ${encoderParams} ${audioCodecParams} "${toRel(outputPath)}"`
   }
   const result = await ffmpeg(command, execCwd ? { cwd: execCwd } : undefined)
 
