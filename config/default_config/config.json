@@ -68,7 +68,8 @@
       "signUrl": "",
       "commandParse": false,
       "dailyWork": false,
-      "appComments": false
+      "appComments": false,
+      "imageStickerOverlay": false
     }
   },
   "douyin": {
