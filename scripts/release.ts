@@ -5,8 +5,8 @@ import process from 'node:process'
 import * as clack from '@clack/prompts'
 import chalk from 'chalk'
 
+import { isSemverGreater } from '../packages/core/src/module/utils/release/semver'
 import { changelogSections } from './changelog-types'
-import { isSemverGreater } from '../packages/core/src/module/utils/semver'
 
 /**
  * 本地发版入口：`pnpm run release`（`--dry` 只预览 CHANGELOG 条目）
