@@ -1,15 +1,15 @@
 import '@/module/server'
-import '@/platform/bilibili/riskControl'
+import '@/platform/bilibili/auth/riskControl'
 import karin, { AdapterType, BOT_CONNECT, config, ImageElement, Message, mkdirSync, SendMessage } from 'node-karin'
 import { karinPathBase } from 'node-karin/root'
 
 import { Common, Render, Root } from '@/module'
 import { initAllDatabases } from '@/module/db'
-import { Config } from '@/module/utils/Config'
-import { logger } from '@/module/utils/logger'
-import { initializeDouyinShareCommandPatterns } from '@/platform/douyin/shareCommand'
+import { Config } from '@/module/utils/config/Config'
+import { logger } from '@/module/utils/runtime/logger'
+import { initializeDouyinShareCommandPatterns } from '@/platform/douyin/share/shareCommand'
 
-import { isSemverGreater } from './module/utils/semver'
+import { isSemverGreater } from './module/utils/release/semver'
 
 declare const __REQUIRE_KARIN_VERSION__: string
 

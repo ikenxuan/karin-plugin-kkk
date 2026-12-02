@@ -1,6 +1,6 @@
 import axios from 'node-karin/axios'
 
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
 
 export interface XiaohongshuIdData {
   type: 'note' | 'unknown'

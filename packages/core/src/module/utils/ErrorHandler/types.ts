@@ -1,7 +1,7 @@
 import type { ApiErrorData } from '@template/template/other/handlerError/components/types'
 import type { Message } from 'node-karin'
 
-import type { getBuildMetadata } from '@/module'
+import type { getBuildMetadata } from '@/module/utils/runtime/build-metadata'
 
 /**
  * 错误处理选项

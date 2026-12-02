@@ -24,11 +24,38 @@ vi.mock('@/module', () => ({
   downloadVideo: runtime.downloadVideo
 }))
 vi.mock('node-karin', () => ({ common: {}, segment: {}, logger: { debug: vi.fn(), warn: vi.fn() } }))
-vi.mock('@/module/utils/Config', () => ({ Config: runtime.config }))
-vi.mock('@/module/utils/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn() } }))
-vi.mock('@/module/utils/amagiClient', () => ({ xiaohongshuApi: { commentReplies: vi.fn() } }))
+vi.mock('@/module/utils/config/Config', () => ({ Config: runtime.config }))
+vi.mock('@/module/utils/runtime/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn() } }))
+vi.mock('@/module/utils/amagi/client', () => ({ xiaohongshuApi: { commentReplies: vi.fn() } }))
 
-import { Xiaohongshu } from '@/platform/xiaohongshu/xiaohongshu'
+vi.mock('@/module/utils/common/Base', () => ({
+  Base: class {
+    constructor(public e: unknown) {}
+    get amagi() {
+      return { xiaohongshu: runtime.api }
+    }
+  },
+  downloadFile: async (_url: string, options: { filepath?: string }) => ({ filepath: options.filepath }),
+  downloadVideo: runtime.downloadVideo
+}))
+vi.mock('@/module/utils/common/Common', () => ({
+  Common: { tempDri: { default: 'D:/test/', images: 'D:/test/images/', video: 'D:/test/video/' }, removeFile: vi.fn(async () => true) }
+}))
+vi.mock('@/module/utils/media/FFmpeg', () => ({
+  loopVideoWithTransition: vi.fn(),
+  getMediaDuration: vi.fn(),
+  transcodeVideoToH264: vi.fn(),
+  compressVideo: vi.fn()
+}))
+vi.mock('@/module/utils/media/ImageHelper', () => ({
+  processImageUrl: async (url: string) => url,
+  processLocalImageFile: async (url: string) => url
+}))
+vi.mock('@/module/utils/media/MotionPhoto', () => ({ buildGoogleMotionPhoto: vi.fn(async () => true) }))
+vi.mock('@/module/utils/Network', () => ({ baseHeaders: { 'User-Agent': 'test-agent' } }))
+vi.mock('@/module/utils/Render', () => ({ Render: runtime.render }))
+
+import { Xiaohongshu } from '@/platform/xiaohongshu/content/xiaohongshu'
 
 const noteRef = { type: 'note' as const, note_id: 'note-1', xsec_token: 'note-token' }
 const success = <T>(endpoint: string, data: T): AmagiSuccess<T> => ({

@@ -6,13 +6,13 @@ const runtime = vi.hoisted(() => ({ responseUrl: '' }))
 
 // Common.ts 顶层会拉起 Config / logger / 模块桶，这里只测纯函数，全部打桩
 vi.mock('@/module', () => ({ Count: vi.fn() }))
-vi.mock('@/module/utils/Config', () => ({ Config: {} }))
-vi.mock('@/module/utils/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn() } }))
+vi.mock('@/module/utils/config/Config', () => ({ Config: {} }))
+vi.mock('@/module/utils/runtime/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn() } }))
 vi.mock('node-karin/axios', () => ({
   default: { get: vi.fn(async () => ({ request: { res: { responseUrl: runtime.responseUrl } } })) }
 }))
 
-import { Common } from '@/module/utils/Common'
+import { Common } from '@/module/utils/common/Common'
 import { getDouyinID } from '@/platform/douyin/getID'
 
 const event = {} as Message

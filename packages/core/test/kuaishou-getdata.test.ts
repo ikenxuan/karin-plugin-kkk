@@ -4,9 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const runtime = vi.hoisted(() => ({ work: vi.fn(), comments: vi.fn(), emojis: vi.fn() }))
 
 // 只提供 v7 业务 API，防止旧 Fetcher 调用在测试替身中继续通过。
-vi.mock('@/module/utils/amagiClient', () => ({ kuaishouApi: runtime }))
+vi.mock('@/module/utils/amagi/client', () => ({ kuaishouApi: runtime }))
 
-import { fetchKuaishouData } from '@/platform/kuaishou/getdata'
+import { fetchKuaishouData } from '@/platform/kuaishou/content/getdata'
 
 const success = <T>(endpoint: string, data: T): AmagiSuccess<T> => ({
   success: true,

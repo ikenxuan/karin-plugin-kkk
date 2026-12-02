@@ -2,11 +2,11 @@ import os from 'node:os'
 
 import karin from 'node-karin'
 
-import { resolveTriggerAvatarUrl } from '@/module/utils/bot'
-import { Config } from '@/module/utils/Config'
+import { resolveTriggerAvatarUrl } from '@/module/utils/common/bot'
+import { Config } from '@/module/utils/config/Config'
 import { wrapWithErrorHandler } from '@/module/utils/ErrorHandler'
-import { logger } from '@/module/utils/logger'
 import { Render } from '@/module/utils/Render'
+import { logger } from '@/module/utils/runtime/logger'
 
 /**
  * 获取本机局域网 IP 地址

@@ -9,11 +9,11 @@ const runtime = vi.hoisted(() => ({
   subCommentLimit: 2
 }))
 
-vi.mock('@/module/utils/amagiClient', () => ({
+vi.mock('@/module/utils/amagi/client', () => ({
   douyinWebApi: { userProfile: runtime.userProfile, commentReplies: runtime.commentReplies },
   douyinAppApi: { commentReplies: runtime.appCommentReplies }
 }))
-vi.mock('@/module/utils/Config', () => ({
+vi.mock('@/module/utils/config/Config', () => ({
   Config: {
     douyin: {
       get subCommentLimit() {
@@ -28,7 +28,24 @@ vi.mock('@/module/utils', () => ({
   }
 }))
 
-import { douyinComments } from '@/platform/douyin/comments'
+vi.mock('@/module/utils/common/Common', () => ({
+  Common: { tempDri: { images: 'D:/test/images/', video: 'D:/test/video/' }, removeFile: vi.fn(async () => true) }
+}))
+vi.mock('@/module/utils/common/Base', () => ({
+  downloadFile: vi.fn(async (_url: string, options: { filepath?: string }) => ({ filepath: options.filepath }))
+}))
+vi.mock('@/module/utils/media/MotionPhoto', () => ({ buildGoogleMotionPhoto: vi.fn(async () => true) }))
+vi.mock('@/module/utils/media/ImageHelper', () => ({
+  processImageUrl: async (url: string) => url,
+  processLocalImageFile: async (url: string) => url
+}))
+vi.mock('@/module/utils/Network', () => ({
+  Networks: class {
+    getHeaders = runtime.getHeaders
+  }
+}))
+
+import { douyinComments } from '@/platform/douyin/content/comments'
 
 const success = <T>(endpoint: string, data: T): AmagiSuccess<T> => ({
   success: true,

@@ -3,7 +3,7 @@ import React from 'react'
 import { renderToReadableStream } from 'react-dom/server'
 import { afterAll, describe, expect, it } from 'vitest'
 
-import '@/module/utils/emojiAssets'
+import '@/module/utils/media/emojiAssets'
 
 import { DouyinArticleWork } from '../ktr/template/douyin/article-work/components/ArticleWork'
 import type { DouyinArticleWorkData } from '../ktr/template/douyin/article-work/components/types'

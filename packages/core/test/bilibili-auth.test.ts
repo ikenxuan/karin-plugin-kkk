@@ -39,27 +39,29 @@ vi.mock('node-karin', () => ({
   segment: { text: (text: string) => ({ type: 'text', text }) }
 }))
 vi.mock('@/module/utils', () => ({ Common: { tempDri: { default: 'test/' } }, Render: runtime.render }))
-vi.mock('@/module/utils/amagiClient', () => ({
+vi.mock('@/module/utils/common/Common', () => ({ Common: { tempDri: { default: 'test/' } } }))
+vi.mock('@/module/utils/Render', () => ({ Render: runtime.render }))
+vi.mock('@/module/utils/amagi/client', () => ({
   AmagiError: runtime.AmagiError,
   bilibiliApi: runtime.api,
   getAmagiClient: () => ({ bilibili: runtime.api }),
   reloadAmagiConfig: runtime.reload
 }))
-vi.mock('@/module/utils/bot', () => ({ resolveTriggerAvatarUrl: vi.fn(async () => 'https://example.com/avatar.png') }))
-vi.mock('@/module/utils/Config', () => ({ Config: { amagi: { cookies: runtime.cookies }, Modify: runtime.modify } }))
+vi.mock('@/module/utils/common/bot', () => ({ resolveTriggerAvatarUrl: vi.fn(async () => 'https://example.com/avatar.png') }))
+vi.mock('@/module/utils/config/Config', () => ({ Config: { amagi: { cookies: runtime.cookies }, Modify: runtime.modify } }))
 vi.mock('@/module/utils/ErrorHandler', () => ({
   registerErrorStrategy: vi.fn(),
   renderErrorImage: runtime.render,
   sendErrorToAllMasters: vi.fn(),
   sendErrorToMaster: vi.fn()
 }))
-vi.mock('@/module/utils/logger', () => ({
+vi.mock('@/module/utils/runtime/logger', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), mark: vi.fn() }
 }))
 
-import { checkCk, genParams } from '@/platform/bilibili/genParams'
-import { bilibiliLogin, bilibiliRefreshLogin } from '@/platform/bilibili/login'
-import { bilibiliRiskControlStrategy } from '@/platform/bilibili/riskControl'
+import { checkCk, genParams } from '@/platform/bilibili/auth/genParams'
+import { bilibiliLogin, bilibiliRefreshLogin } from '@/platform/bilibili/auth/login'
+import { bilibiliRiskControlStrategy } from '@/platform/bilibili/auth/riskControl'
 
 const makeEvent = () =>
   ({

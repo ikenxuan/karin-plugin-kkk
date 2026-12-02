@@ -1,9 +1,9 @@
 import karin, { config } from 'node-karin'
 
 import { Render } from '@/module'
-import { Config } from '@/module/utils/Config'
+import { Config } from '@/module/utils/config/Config'
 import { wrapWithErrorHandler } from '@/module/utils/ErrorHandler'
-import { collectRuntimeReport, getLocalChangelog } from '@/module/utils/runtime-report'
+import { collectRuntimeReport, getLocalChangelog } from '@/module/utils/runtime/runtime-report'
 
 type Role = 'master' | 'member'
 type RoleItem = { title: string; description: string; icon?: string | { name: string; color?: string }; roles?: Role[] }

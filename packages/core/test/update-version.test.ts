@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { isUpdateVersionNewer } from '@/module/utils/updateVersion'
+import { isUpdateVersionNewer } from '@/module/utils/release/updateVersion'
 
 describe('isUpdateVersionNewer', () => {
   it('treats a later beta release as an update to an earlier canary build', () => {

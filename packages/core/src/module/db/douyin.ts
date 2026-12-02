@@ -4,10 +4,10 @@ import path from 'node:path'
 import { karinPathBase } from 'node-karin/root'
 import sqlite3, { sqlite3 as sqlite3Types } from 'node-karin/sqlite3'
 
-import { Root } from '@/module/utils'
-import { Config } from '@/module/utils/Config'
-import { logger } from '@/module/utils/logger'
-import { DouyinWorkPushItem } from '@/platform/douyin/push'
+import { Config } from '@/module/utils/config/Config'
+import { logger } from '@/module/utils/runtime/logger'
+import { DouyinWorkPushItem } from '@/platform/douyin/push/runner'
+import { Root } from '@/root'
 import { douyinPushItem } from '@/types/config/pushlist'
 
 /**
@@ -638,10 +638,12 @@ export class DouyinDBBase {
     if (aweme_ids.length === 0) return
     const now = new Date().toISOString()
     const placeholders = aweme_ids.map(() => '?').join(', ')
-    await this.runQuery(
-      `UPDATE AwemeCaches SET updatedAt = ? WHERE sec_uid = ? AND pushType = ? AND aweme_id IN (${placeholders})`,
-      [now, sec_uid, pushType, ...aweme_ids]
-    )
+    await this.runQuery(`UPDATE AwemeCaches SET updatedAt = ? WHERE sec_uid = ? AND pushType = ? AND aweme_id IN (${placeholders})`, [
+      now,
+      sec_uid,
+      pushType,
+      ...aweme_ids
+    ])
   }
 
   /**

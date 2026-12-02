@@ -31,11 +31,27 @@ vi.mock('@/module/utils', () => ({
     returnResult = runtime.networks.returnResult
   }
 }))
-vi.mock('@/module/utils/amagiClient', () => ({ douyinAppApi: {}, douyinWebApi: {} }))
-vi.mock('@/module/utils/Config', () => ({ Config: { app: runtime.app } }))
-vi.mock('@/module/utils/logger', () => ({ logger: runtime.logger }))
+vi.mock('@/module/utils/amagi/client', () => ({ douyinAppApi: {}, douyinWebApi: {} }))
+vi.mock('@/module/utils/config/Config', () => ({ Config: { app: runtime.app } }))
+vi.mock('@/module/utils/runtime/logger', () => ({ logger: runtime.logger }))
 
-import { sendDouyinCommentImages } from '@/platform/douyin/comments'
+vi.mock('@/module/utils/common/Common', () => ({
+  Common: { tempDri: { images: 'D:/temp/images/', video: 'D:/temp/video/' }, removeFile: runtime.removeFile }
+}))
+vi.mock('@/module/utils/common/Base', () => ({ downloadFile: runtime.downloadFile }))
+vi.mock('@/module/utils/media/MotionPhoto', () => ({ buildGoogleMotionPhoto: runtime.buildGoogleMotionPhoto }))
+vi.mock('@/module/utils/media/ImageHelper', () => ({
+  processImageUrl: runtime.processImageUrl,
+  processLocalImageFile: async (url: string) => url
+}))
+vi.mock('@/module/utils/Network', () => ({
+  Networks: class {
+    getHeaders = runtime.networks.getHeaders
+    returnResult = runtime.networks.returnResult
+  }
+}))
+
+import { sendDouyinCommentImages } from '@/platform/douyin/content/comments'
 
 const media = ['https://example.test/1.png', 'https://example.test/2.png'].map((imageUrl) => ({ imageUrl }))
 

@@ -49,25 +49,25 @@ vi.mock('node-karin/axios', () => ({
 vi.mock('node:fs/promises', () => ({ default: { mkdir, readFile, writeFile } }))
 vi.mock('node-karin/root', () => ({ karinPathBase: 'C:/karin/base', karinPathTemp: 'C:/karin/temp' }))
 vi.mock('@/root', () => ({ Root: { pluginName: 'karin-plugin-kkk' } }))
-vi.mock('@/module/utils/Config', () => ({
+vi.mock('@/module/utils/config/Config', () => ({
   Config: { amagi: { timeout: 1000, 'User-Agent': 'test-agent', cookies: {}, proxy: { switch: false } } }
 }))
-vi.mock('@/module/utils/amagiClient', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@/module/utils/amagiClient')>()
+vi.mock('@/module/utils/amagi/client', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/module/utils/amagi/client')>()
   return {
     AmagiError: original.AmagiError,
     douyinAppApi
   }
 })
-vi.mock('@/module/utils/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('@/module/utils/runtime/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
-import { AmagiError } from '@/module/utils/amagiClient'
+import { AmagiError } from '@/module/utils/amagi/client'
 import {
   extractDouyinShareCommand,
   getDouyinShareCommandPatterns,
   initializeDouyinShareCommandPatterns,
   resolveDouyinShareCommand
-} from '@/platform/douyin/shareCommand'
+} from '@/platform/douyin/share/shareCommand'
 
 const signerUrl = 'https://signer.example'
 const ruleCachePath = join('C:/karin/base', 'karin-plugin-kkk', 'data', 'douyin-share-command-patterns.json')

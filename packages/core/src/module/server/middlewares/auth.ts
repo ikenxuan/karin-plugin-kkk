@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 import { createBadRequestResponse, createServerErrorResponse } from 'node-karin'
 import { RequestHandler } from 'node-karin/express'
 
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
 
 /**
  * Base64解码

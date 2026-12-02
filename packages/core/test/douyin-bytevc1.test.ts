@@ -24,6 +24,7 @@ const runtime = vi.hoisted(() => {
       }
     },
     ffmpeg: vi.fn(),
+    ffprobe: vi.fn(),
     transcodeVideoToH264: vi.fn(),
     compressVideo: vi.fn(),
     getMediaDuration: vi.fn(async () => 60),
@@ -54,7 +55,7 @@ vi.mock('node-karin', () => ({
   },
   segment: runtime.segment,
   ffmpeg: runtime.ffmpeg,
-  ffprobe: vi.fn()
+  ffprobe: runtime.ffprobe
 }))
 vi.mock('@/module/utils', () => ({
   baseHeaders: {},
@@ -67,12 +68,25 @@ vi.mock('@/module/utils', () => ({
   transcodeVideoToH264: runtime.transcodeVideoToH264
 }))
 vi.mock('@/module', () => ({ Root: { pluginName: 'karin-plugin-kkk', pluginPath: 'C:/test/plugin' } }))
-vi.mock('@/module/utils/Config', () => ({ Config: runtime.config }))
-vi.mock('@/module/utils/logger', () => ({ logger: runtime.logger }))
-vi.mock('../src/module/utils/amagiClient', () => ({ AmagiBase: class {} }))
+vi.mock('@/module/utils/config/Config', () => ({ Config: runtime.config }))
+vi.mock('@/module/utils/common/Common', () => ({ Common: runtime.common, Count: (value: number) => String(value) }))
+vi.mock('@/module/utils/runtime/logger', () => ({ logger: runtime.logger }))
+vi.mock('@/module/utils/amagi/client', () => ({
+  AmagiBase: class {
+    constructor(..._args: unknown[]) {}
+  }
+}))
+vi.mock('../src/module/utils/media/FFmpeg', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../src/module/utils/media/FFmpeg')>()
+  return {
+    ...original,
+    compressVideo: runtime.compressVideo,
+    transcodeVideoToH264: runtime.transcodeVideoToH264,
+    getMediaDuration: runtime.getMediaDuration
+  }
+})
 
-import { uploadFile } from '../src/module/utils/Base'
-import { compressVideo, transcodeVideoToH264 } from '../src/module/utils/FFmpeg'
+import { uploadFile } from '../src/module/utils/common/Base'
 
 const createEvent = () => ({
   selfId: 'bot-1',
@@ -82,11 +96,14 @@ const createEvent = () => ({
 
 const createFile = (filepath: string, totalBytes = 5) => ({ filepath, totalBytes, originTitle: '作品' })
 
+const importActualFFmpeg = () => vi.importActual<typeof import('../src/module/utils/media/FFmpeg')>('../src/module/utils/media/FFmpeg')
+
 describe('抖音 ByteVC1 视频兼容性转码', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.clearAllMocks()
     runtime.ffmpeg.mockReset().mockResolvedValue({ status: true })
+    runtime.ffprobe.mockReset().mockResolvedValue({ stdout: '60' })
     runtime.transcodeVideoToH264.mockReset().mockResolvedValue(true)
     runtime.compressVideo.mockReset().mockResolvedValue(true)
     runtime.getMediaDuration.mockReset().mockResolvedValue(60)
@@ -107,6 +124,7 @@ describe('抖音 ByteVC1 视频兼容性转码', () => {
   })
 
   it('使用 H.264/AAC 转码并保留源画面尺寸', async () => {
+    const { transcodeVideoToH264 } = await importActualFFmpeg()
     const success = await transcodeVideoToH264({ inputPath: 'C:/temp/source.mp4', outputPath: 'C:/temp/output.mp4' })
     const command = runtime.ffmpeg.mock.calls[0][0] as string
 
@@ -124,6 +142,7 @@ describe('抖音 ByteVC1 视频兼容性转码', () => {
   it('转码失败时清理不完整输出并返回失败', async () => {
     runtime.ffmpeg.mockResolvedValue({ status: false, stderr: 'decode failed' })
 
+    const { transcodeVideoToH264 } = await importActualFFmpeg()
     const success = await transcodeVideoToH264({ inputPath: 'C:/temp/source.mp4', outputPath: 'C:/temp/output.mp4' })
 
     expect(success).toBe(false)
@@ -133,6 +152,7 @@ describe('抖音 ByteVC1 视频兼容性转码', () => {
   it('FFmpeg 执行异常时按转码失败处理并清理输出', async () => {
     runtime.ffmpeg.mockRejectedValue(new Error('ffmpeg unavailable'))
 
+    const { transcodeVideoToH264 } = await importActualFFmpeg()
     const success = await transcodeVideoToH264({ inputPath: 'C:/temp/source.mp4', outputPath: 'C:/temp/output.mp4' })
 
     expect(success).toBe(false)
@@ -140,6 +160,7 @@ describe('抖音 ByteVC1 视频兼容性转码', () => {
   })
 
   it('ByteVC1 压缩结果显式输出 H.264 avc1 与 AAC-LC', async () => {
+    const { compressVideo } = await importActualFFmpeg()
     await compressVideo({
       inputPath: 'C:/temp/source.mp4',
       outputPath: 'C:/temp/output.mp4',

@@ -3,9 +3,9 @@ import { inflateSync } from 'node:zlib'
 import jpeg from 'jpeg-js'
 import axios from 'node-karin/axios'
 
-import { Common } from '@/module'
-import { Config } from '@/module/utils/Config'
-import { logger } from '@/module/utils/logger'
+import { Common } from '@/module/utils/common/Common'
+import { Config } from '@/module/utils/config/Config'
+import { logger } from '@/module/utils/runtime/logger'
 
 /**
  * 智能主题（Config.app.Theme === 3）目前只对这几个模板生效：

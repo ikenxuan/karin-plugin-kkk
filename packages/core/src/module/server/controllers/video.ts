@@ -10,9 +10,9 @@ import { renderVideoPreviewPage } from '@template/template/_preview/render'
 import { createNotFoundResponse } from 'node-karin'
 import type { RequestHandler } from 'node-karin/express'
 
-import { Common } from '@/module/utils'
-import { logger } from '@/module/utils/logger'
-import { templateFonts } from '@/module/utils/templateFonts'
+import { Common } from '@/module/utils/common/Common'
+import { templateFonts } from '@/module/utils/media/templateFonts'
+import { logger } from '@/module/utils/runtime/logger'
 
 /** 从路由参数取出预览令牌，并按令牌查找预览状态；未命中时返回 404。 */
 const resolvePreviewByParam = (req: Parameters<RequestHandler>[0], res: Parameters<RequestHandler>[1]) => {

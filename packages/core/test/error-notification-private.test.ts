@@ -13,9 +13,9 @@ vi.mock('node-karin', () => ({
   config: { master: () => runtime.targets },
   segment: { text: (text: string) => ({ type: 'text', text }) }
 }))
-vi.mock('@/module/utils/Config', () => ({ Config: { app: { errorLogSendTo: ['allMasters'] } } }))
-vi.mock('@/module/utils/logger', () => ({ logger: runtime.logs }))
-vi.mock('@/module/utils/bot', () => ({ getReachableMasterBots: vi.fn() }))
+vi.mock('@/module/utils/config/Config', () => ({ Config: { app: { errorLogSendTo: ['allMasters'] } } }))
+vi.mock('@/module/utils/runtime/logger', () => ({ logger: runtime.logs }))
+vi.mock('@/module/utils/common/bot', () => ({ getReachableMasterBots: vi.fn() }))
 vi.mock('@/module/utils/ErrorHandler/utils', () => ({ isPushTask: () => false }))
 
 import { sendErrorToAllMasters } from '@/module/utils/ErrorHandler/sender'

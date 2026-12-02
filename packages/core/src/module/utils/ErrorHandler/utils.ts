@@ -2,8 +2,8 @@ import type { ApiErrorData } from '@template/template/other/handlerError/compone
 import type { AdapterType, Message } from 'node-karin'
 import karin from 'node-karin'
 
-import { resolveUsableBot } from '../bot'
-import { Config } from '../Config'
+import { resolveUsableBot } from '../common/bot'
+import { Config } from '../config/Config'
 
 /**
  * 解析日志字符串为结构化对象

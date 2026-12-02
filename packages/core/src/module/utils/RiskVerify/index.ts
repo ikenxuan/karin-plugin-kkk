@@ -3,9 +3,10 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { karin, segment, type Message } from 'node-karin'
 
 import { generateQRCode } from '@/../ktr/utils/QRcode'
-import { resolveSingleMasterTarget } from '../ErrorHandler/sender'
 import { Render } from '@/module/utils/Render'
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
+
+import { resolveSingleMasterTarget } from '../ErrorHandler/sender'
 
 /**
  * 风控验证（人机验证）自动监听。

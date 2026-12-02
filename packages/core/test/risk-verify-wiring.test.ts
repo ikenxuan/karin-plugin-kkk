@@ -39,7 +39,7 @@ const runtime = vi.hoisted(() => {
 
 vi.mock('@ikenxuan/amagi', () => ({ default: runtime.createClient }))
 
-vi.mock('@/module/utils/Config', () => ({
+vi.mock('@/module/utils/config/Config', () => ({
   Config: {
     amagi: {
       timeout: 1000,
@@ -50,7 +50,7 @@ vi.mock('@/module/utils/Config', () => ({
   }
 }))
 
-vi.mock('@/module/utils/logger', () => ({
+vi.mock('@/module/utils/runtime/logger', () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),
@@ -70,7 +70,7 @@ vi.mock('@/module/utils/RiskVerify', () => ({
 
 vi.mock('@/module', () => ({ getBuildMetadata: vi.fn(() => ({})) }))
 
-vi.mock('@/module/utils/EmojiReaction', () => ({
+vi.mock('@/module/utils/common/EmojiReaction', () => ({
   createEmojiReactionFlow: runtime.createEmojiFlow
 }))
 
@@ -90,7 +90,7 @@ vi.mock('@/module/utils/ErrorHandler/utils', () => ({
   parseLogsToStructured: vi.fn(() => [])
 }))
 
-import { AmagiError, douyinWebApi, xiaohongshuApi } from '@/module/utils/amagiClient'
+import { AmagiError, douyinWebApi, xiaohongshuApi } from '@/module/utils/amagi/client'
 import { wrapWithErrorHandler } from '@/module/utils/ErrorHandler/handler'
 
 /** 绕过类型看运行时行为：`fetchThing` 只存在于本用例的假 client 上 */

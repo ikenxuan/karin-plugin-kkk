@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream/promises'
 import type { AxiosInstance } from 'node-karin/axios'
 import { AxiosError } from 'node-karin/axios'
 
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
 
 import {
   calculateBackoffDelay,

@@ -5,15 +5,15 @@ import { createTemplateRenderer, type DataOf, type LoadedRegistry } from '@karin
 import type { ImageElement, Message } from 'node-karin'
 import { db, karinPathHtml, render, segment } from 'node-karin'
 
-import { Root } from '@/module'
-import { Config } from '@/module/utils/Config'
-import { logger } from '@/module/utils/logger'
-// 注册 Unicode emoji 图源解析器（emoji-datasource-apple，见 utils/emojiAssets.ts）
-import '@/module/utils/emojiAssets'
+import { Config } from '@/module/utils/config/Config'
+import { logger } from '@/module/utils/runtime/logger'
+import { Root } from '@/root'
+// 注册 Unicode emoji 图源解析器（emoji-datasource-apple，见 utils/media/emojiAssets.ts）
+import '@/module/utils/media/emojiAssets'
 
-import { parseReleaseChannel } from '../releaseChannel'
-import { isSemverGreater } from '../semver'
-import { templateFonts } from '../templateFonts'
+import { templateFonts } from '../media/templateFonts'
+import { parseReleaseChannel } from '../release/releaseChannel'
+import { isSemverGreater } from '../release/semver'
 import { resolveCoverTheme } from './coverTheme'
 
 type ImageMetadata = {

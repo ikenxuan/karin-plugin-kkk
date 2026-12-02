@@ -3,10 +3,10 @@ import karin from 'node-karin'
 
 import { Render } from '@/module'
 import { getStatisticsDB } from '@/module/db'
-import { resolveAvatar } from '@/module/utils/avatar'
+import { aggregateGlobal, aggregateGroup, TREND_DAYS } from '@/module/statistics/aggregate'
 import { wrapWithErrorHandler } from '@/module/utils/ErrorHandler'
-import { logger } from '@/module/utils/logger'
-import { aggregateGlobal, aggregateGroup, TREND_DAYS } from '@/module/utils/statisticsAggregate'
+import { resolveAvatar } from '@/module/utils/media/avatar'
+import { logger } from '@/module/utils/runtime/logger'
 
 /** 向 bot 索取头像时用的尺寸档；接口只接受 0/40/100/140 四档 */
 const AVATAR_FETCH_SIZE = 100
@@ -31,7 +31,7 @@ const getAvatarUrl = async (get: () => Promise<string>): Promise<string | undefi
  * 两个统计命令。
  *
  * 这里只负责「取数 → 聚合 → 补 bot 侧信息 → 渲染」，
- * 具体的行 → 图表数据变换全在 `@/module/utils/statisticsAggregate` 里（纯函数，可单测）。
+ * 具体的行 → 图表数据变换全在 `@/module/statistics/aggregate` 里（纯函数，可单测）。
  */
 
 /**

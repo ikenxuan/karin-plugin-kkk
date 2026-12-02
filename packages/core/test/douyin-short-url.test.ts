@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const runtime = vi.hoisted(() => ({ shortUrl: vi.fn(), debug: vi.fn() }))
 
-vi.mock('@/module/utils/amagiClient', () => ({ douyinWebApi: { shortUrl: runtime.shortUrl } }))
-vi.mock('@/module/utils/logger', () => ({ logger: { debug: runtime.debug } }))
+vi.mock('@/module/utils/amagi/client', () => ({ douyinWebApi: { shortUrl: runtime.shortUrl } }))
+vi.mock('@/module/utils/runtime/logger', () => ({ logger: { debug: runtime.debug } }))
 
-import { toDouyinShortUrl } from '@/platform/douyin/shortUrl'
+import { toDouyinShortUrl } from '@/platform/douyin/share/shortUrl'
 
 const success = <T>(data: T): AmagiSuccess<T> => ({
   success: true,
