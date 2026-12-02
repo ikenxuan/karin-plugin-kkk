@@ -244,7 +244,7 @@ export const validateConfig = (config: ConfigType | null): Record<string, string
 
   numberRules.forEach((rule) => addNumberValidation(errors, config, rule))
 
-  const douyinAppConfig = ['commandParse', 'dailyWork', 'appComments'].some((key) =>
+  const douyinAppConfig = ['commandParse', 'dailyWork', 'appComments', 'imageStickerOverlay'].some((key) =>
     getValue<boolean>(config, ['laboratory', 'douyinApp', key], false)
   )
   if (douyinAppConfig) {

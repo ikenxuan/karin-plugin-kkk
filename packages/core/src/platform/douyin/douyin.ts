@@ -9,7 +9,7 @@ import {
 import type { RichTextEmojiDefinition } from '@kkk/richtext'
 import type { DouyinUserVideoListData } from '@template/template/douyin/user_profile/components/types'
 import { format } from 'date-fns'
-import karin, { type Elements, common, Message, mkdirSync, segment, SendMessage } from 'node-karin'
+import karin, { type Elements, type ImageElement, common, Message, mkdirSync, segment, SendMessage } from 'node-karin'
 
 import type { ParseWorkType } from '@/module/db/statistics'
 import { Base, downloadFile, downloadVideo, fileInfo, uploadFile } from '@/module/utils/common/Base'
@@ -37,7 +37,12 @@ import { Render } from '@/module/utils/Render'
 import { logger } from '@/module/utils/runtime/logger'
 import { douyinComments, sendDouyinCommentImages } from '@/platform/douyin/content/comments'
 import { burnDouyinDanmaku, type DouyinDanmakuElem } from '@/platform/douyin/content/danmaku'
-import { pickChromiumImageUrl } from '@/platform/douyin/content/image'
+import {
+  getDouyinImageStickerOverlays,
+  getDouyinStaticImageUrl,
+  pickChromiumImageUrl,
+  resolveDouyinImageTemplateUrl
+} from '@/platform/douyin/content/image'
 import { selectDouyinVideoSource, type dyVideo, buildDouyinPlayUrl } from '@/platform/douyin/content/videoQuality'
 import { getDouyinLiveImageSendPolicy } from '@/platform/douyin/content/workType'
 import { renderWorkImage } from '@/platform/douyin/push/render'
@@ -48,7 +53,25 @@ import { DouyinDataTypes, DouyinIdData } from '@/types'
 let mp4size = ''
 let img
 
-const sendDouyinForward = async (event: Message, elements: Elements[], options: { source: string; prompt: string; summary: string }) => {
+/** 把 KTR 返回的 base64 图片落盘，供实况图封面/视频过渡复用。 */
+const saveRenderedImageToFile = (element: ImageElement | undefined, filePath: string): string | undefined => {
+  const file = String(element?.file ?? '')
+  const base64 = file.startsWith('base64://')
+    ? file.slice('base64://'.length)
+    : file.startsWith('data:image/')
+      ? file.slice(file.indexOf(',') + 1)
+      : ''
+  if (!base64) return undefined
+  try {
+    fs.writeFileSync(filePath, Buffer.from(base64, 'base64'))
+    return filePath
+  } catch (error) {
+    logger.warn(`保存贴字合成图失败: ${error instanceof Error ? error.message : '未知错误'}`)
+    return undefined
+  }
+}
+
+const sendDouyinForward = async (event: Message, elements: Elements[][], options: { source: string; prompt: string; summary: string }) => {
   if (event.bot.adapter?.name === '@karinjs/console') {
     for (const element of elements) await event.reply(element)
     return
@@ -108,6 +131,7 @@ export class DouYin extends Base {
         if (workData.data.aweme_detail === null) {
           throw new Error('获取作品详情失败，可能是因为该作品已被删除或设置为私密。')
         }
+
         /**
          * 作品类型判定：以 API 返回的 aweme_type 为准，不依赖 URL。
          *
@@ -118,10 +142,37 @@ export class DouYin extends Base {
          * - 163      —— 文章作品
          */
         const aweme_type = workData.data.aweme_detail.aweme_type
-
         const isArticle = aweme_type === 163
         const isVideo = [0, 4, 55, 61].includes(aweme_type)
         const isTimeLimitedDaily = workData.data.aweme_detail.is_25_story === 1 || workData.data.aweme_detail.is_story === 1
+
+        /** 当前作品上的贴字是否启用图片合成。 */
+        const useStickerOverlay = useAppWork && (Config.laboratory?.douyinApp?.imageStickerOverlay ?? false)
+        const renderStickerImage = async (
+          imageUrl: string,
+          image: DouyinAwemeImage,
+          index: number
+        ): Promise<ImageElement[] | undefined> => {
+          if (!useStickerOverlay) return undefined
+          const stickers = getDouyinImageStickerOverlays(workData.data.aweme_detail.interaction_stickers, image.interaction_stickers, index)
+          if (!stickers.length) return undefined
+
+          try {
+            return await Render(this.e, 'douyin/image-sticker', {
+              image: await resolveDouyinImageTemplateUrl(imageUrl),
+              width: image.width && image.width > 0 ? image.width : 1440,
+              height: image.height && image.height > 0 ? image.height : 1920,
+              stickers
+            })
+          } catch (error) {
+            logger.warn(
+              `抖音图文贴字合成失败，回退原图 (aweme_id=${workData.data.aweme_detail.aweme_id}, image=${index + 1}): ${
+                error instanceof Error ? error.message : '未知错误'
+              }`
+            )
+            return undefined
+          }
+        }
 
         if (isArticle && useAppWork && workData.data.aweme_detail.article_info) {
           try {
@@ -155,13 +206,11 @@ export class DouYin extends Base {
 
         /** 图集 */
         let imagenum = 0
-        const image_res = []
         if (!isVideo && !isArticle) {
           switch (true) {
             // 图集
             case this.is_slides === false && workData.data.aweme_detail.images !== null: {
-              const image_data = []
-              const imageres = []
+              const imageres: Elements[][] = []
               let image_url = ''
               // 使用可选链和空值合并操作符确保安全访问
               const images = workData.data.aweme_detail.images ?? []
@@ -171,7 +220,7 @@ export class DouYin extends Base {
 
               if (hasLiveImage) {
                 // 包含 live 图，需要特殊处理
-                const processedImages: Elements[] = []
+                const processedImages: Elements[][] = []
                 const temp: fileInfo[] = []
                 let hasGeneratedLivePhoto = false // 标记是否生成了实况图
 
@@ -205,13 +254,13 @@ export class DouYin extends Base {
 
                   // 静态图片，clip_type为2或undefined
                   if (imageItem.clip_type === 2 || imageItem.clip_type === undefined) {
-                    image_url = pickChromiumImageUrl(imageItem.url_list[2], imageItem.url_list[1], imageItem.url_list[0]) ?? ''
+                    image_url = getDouyinStaticImageUrl(imageItem) ?? ''
                     if (!image_url) {
                       imagenum--
                       continue
                     }
-                    const imageUrl = await processImageUrl(image_url, g_title, index)
-                    processedImages.push(segment.image(imageUrl))
+                    const stickerImages = await renderStickerImage(image_url, imageItem, index)
+                    processedImages.push(stickerImages ?? [segment.image(await processImageUrl(image_url, g_title, index))])
 
                     if (Config.app.removeCache === false) {
                       mkdirSync(`${Common.tempDri.images}${g_title}`)
@@ -230,7 +279,7 @@ export class DouYin extends Base {
                    */
                   const liveVideo = imageItem.video
                   if (!liveVideo) continue
-                  const staticImageUrl = pickChromiumImageUrl(imageItem.url_list)
+                  const staticImageUrl = getDouyinStaticImageUrl(imageItem)
                   const liveimg = await downloadFile(buildDouyinPlayUrl(liveVideo.play_addr_h264), {
                     title: `Douyin_tmp_V_${Date.now()}.mp4`,
                     headers: this.headers
@@ -248,6 +297,16 @@ export class DouYin extends Base {
                       })
                       temp.push({ filepath: staticImg.filepath, totalBytes: 0 })
                       staticImgPath = staticImg.filepath ?? ''
+                    }
+
+                    const overlayElements = staticImageUrl ? await renderStickerImage(staticImageUrl, imageItem, index) : undefined
+                    if (overlayElements?.[0] && staticImgPath) {
+                      const overlayPath = Common.tempDri.images + `Douyin_sticker_${Date.now()}_${index}.png`
+                      const savedOverlay = saveRenderedImageToFile(overlayElements[0], overlayPath)
+                      if (savedOverlay) {
+                        temp.push({ filepath: savedOverlay, totalBytes: 0 })
+                        staticImgPath = savedOverlay
+                      }
                     }
 
                     const { shouldGenerateVideo, shouldGenerateLivePhoto } = getDouyinLiveImageSendPolicy(
@@ -283,7 +342,7 @@ export class DouYin extends Base {
                           Config.app.videoSendMode === 'base64'
                             ? `base64://${fs.readFileSync(filePath).toString('base64')}`
                             : `file://${filePath}`
-                        processedImages.push(segment.video(videoPath))
+                        processedImages.push([segment.video(videoPath)])
                       }
                     }
 
@@ -301,13 +360,12 @@ export class DouYin extends Base {
                         if (motionPhotoCreated) {
                           temp.push({ filepath: motionPhotoCoverPath, totalBytes: 0 })
                           const motionPhotoCover = processLocalImageFile(motionPhotoCoverPath)
-                          processedImages.push(segment.image(motionPhotoCover))
+                          processedImages.push([segment.image(motionPhotoCover)])
                           hasPushedMotionPhotoCover = true
                         }
                       }
                       if (!hasPushedMotionPhotoCover) {
-                        const imageUrl = await processImageUrl(staticImageUrl, g_title, index)
-                        processedImages.push(segment.image(imageUrl))
+                        processedImages.push(overlayElements ?? [segment.image(await processImageUrl(staticImageUrl, g_title, index))])
                       } else {
                         hasGeneratedLivePhoto = true // 标记已生成实况图
                       }
@@ -324,7 +382,7 @@ export class DouYin extends Base {
                     title: '实况照片已生成',
                     description: '保存原图到相册即可识别为实况图'
                   })
-                  processedImages.push(...tipImg)
+                  processedImages.push(tipImg)
                 }
 
                 try {
@@ -346,18 +404,18 @@ export class DouYin extends Base {
                 // 标记已处理 live 图，不需要单独发送音频
                 this.hasProcessedLiveImage = true
               } else {
-                // 纯静态图集，使用原有逻辑
+                // 纯静态图集，每张图片按自身贴字合成后再发送
                 for (const [index, imageItem] of images.entries()) {
                   // 获取图片地址，优先使用第三个URL，其次使用第二个URL
-                  image_url = pickChromiumImageUrl(imageItem.url_list[2], imageItem.url_list[1], imageItem.url_list[0]) ?? ''
+                  image_url = getDouyinStaticImageUrl(imageItem) ?? ''
 
                   // 处理标题，去除特殊字符
                   const title = workData.data.aweme_detail.preview_title.substring(0, 50).replace(/[\\/:*?"<>|\r\n]/g, ' ')
                   g_title = title
 
                   if (!image_url) continue
-                  const imageUrl = await processImageUrl(image_url, g_title, index)
-                  imageres.push(segment.image(imageUrl))
+                  const stickerImages = await renderStickerImage(image_url, imageItem, index)
+                  imageres.push(stickerImages ?? [segment.image(await processImageUrl(image_url, g_title, index))])
                   imagenum++
 
                   if (Config.app.removeCache === false) {
@@ -372,22 +430,13 @@ export class DouYin extends Base {
                   logger.warn(`抖音图集没有 Chromium 可显示的图片候选，aweme_id=${workData.data.aweme_detail.aweme_id}`)
                   break
                 }
-                const res = common.makeForward(
-                  imageres,
-                  Config.app.fakeForward ? this.e.sender.userId : this.e.bot.account.selfId,
-                  Config.app.fakeForward ? this.e.sender.nick : this.e.bot.account.name
-                )
-                image_data.push(res)
-                image_res.push(image_data)
                 if (imageres.length === 1) {
-                  const imageUrl = await processImageUrl(image_url, g_title)
-                  await this.e.reply(segment.image(imageUrl))
+                  await this.e.reply(imageres[0]!)
                 } else {
-                  await this.e.bot.sendForwardMsg(this.e.contact, res, {
+                  await sendDouyinForward(this.e, imageres, {
                     source: '图片合集',
-                    summary: `查看${res.length}张图片消息`,
-                    prompt: '抖音图集解析结果',
-                    news: [{ text: '点击查看解析结果' }]
+                    summary: '查看{count}张图片消息',
+                    prompt: '抖音图集解析结果'
                   })
                 }
               }
@@ -395,7 +444,7 @@ export class DouYin extends Base {
             }
             // 合辑
             case workData.data.aweme_detail.is_slides === true && workData.data.aweme_detail.images !== null: {
-              const images: Elements[] = []
+              const images: Elements[][] = []
               const temp: fileInfo[] = []
               let hasGeneratedLivePhoto = false // 标记是否生成了实况图
 
@@ -430,19 +479,19 @@ export class DouYin extends Base {
                 imagenum++
                 // 静态图片，clip_type为2或undefined
                 if (item.clip_type === 2 || item.clip_type === undefined) {
-                  const staticImageUrl = pickChromiumImageUrl(item.url_list)
+                  const staticImageUrl = getDouyinStaticImageUrl(item)
                   if (!staticImageUrl) {
                     imagenum--
                     continue
                   }
-                  const imageUrl = await processImageUrl(staticImageUrl, g_title, index)
-                  images.push(segment.image(imageUrl))
+                  const stickerImages = await renderStickerImage(staticImageUrl, item, index)
+                  images.push(stickerImages ?? [segment.image(await processImageUrl(staticImageUrl, g_title, index))])
                   continue
                 }
                 /** 动图/短片（同图集分支：`video` 在生成类型里是可选的，没有就跳过这一项） */
                 const liveVideo = item.video
                 if (!liveVideo) continue
-                const staticImageUrl = pickChromiumImageUrl(item.url_list)
+                const staticImageUrl = getDouyinStaticImageUrl(item)
                 const livePhoto = await downloadFile(buildDouyinPlayUrl(liveVideo.play_addr_h264), {
                   title: `Douyin_tmp_V_${Date.now()}.mp4`,
                   headers: this.headers
@@ -460,6 +509,16 @@ export class DouYin extends Base {
                     })
                     temp.push({ filepath: staticImg.filepath, totalBytes: 0 })
                     staticImgPath = staticImg.filepath ?? ''
+                  }
+
+                  const overlayElements = staticImageUrl ? await renderStickerImage(staticImageUrl, item, index) : undefined
+                  if (overlayElements?.[0] && staticImgPath) {
+                    const overlayPath = Common.tempDri.images + `Douyin_sticker_${Date.now()}_${index}.png`
+                    const savedOverlay = saveRenderedImageToFile(overlayElements[0], overlayPath)
+                    if (savedOverlay) {
+                      temp.push({ filepath: savedOverlay, totalBytes: 0 })
+                      staticImgPath = savedOverlay
+                    }
                   }
 
                   const { shouldGenerateVideo, shouldGenerateLivePhoto } = getDouyinLiveImageSendPolicy(
@@ -495,7 +554,7 @@ export class DouYin extends Base {
                         Config.app.videoSendMode === 'base64'
                           ? `base64://${fs.readFileSync(filePath).toString('base64')}`
                           : `file://${filePath}`
-                      images.push(segment.video(videoPath))
+                      images.push([segment.video(videoPath)])
                     }
                   }
 
@@ -512,13 +571,12 @@ export class DouYin extends Base {
                       if (motionPhotoCreated) {
                         temp.push({ filepath: motionPhotoCoverPath, totalBytes: 0 })
                         const motionPhotoCover = processLocalImageFile(motionPhotoCoverPath)
-                        images.push(segment.image(motionPhotoCover))
+                        images.push([segment.image(motionPhotoCover)])
                         hasPushedMotionPhotoCover = true
                       }
                     }
                     if (!hasPushedMotionPhotoCover) {
-                      const imageUrl = await processImageUrl(staticImageUrl, g_title, index)
-                      images.push(segment.image(imageUrl))
+                      images.push(overlayElements ?? [segment.image(await processImageUrl(staticImageUrl, g_title, index))])
                     } else {
                       hasGeneratedLivePhoto = true // 标记已生成实况图
                     }
@@ -535,7 +593,7 @@ export class DouYin extends Base {
                   title: '实况照片已生成',
                   description: '保存原图到相册即可识别为实况图'
                 })
-                images.push(...tipImg)
+                images.push(tipImg)
               }
 
               try {
