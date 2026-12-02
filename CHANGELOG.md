@@ -2,6 +2,24 @@
 
 # Changelog
 
+## [2.46.0-beta.4](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0-beta.3...v2.46.0-beta.4) (2026-12-03)
+
+
+### ✨ 新功能
+
+* **douyin:** 支持将图片贴字渲染到原图 ([b5edd0b](https://github.com/ikenxuan/karin-plugin-kkk/commit/b5edd0bf775853f0d2826be32514d867a5fae352))
+* **update:** 添加版本更新比较工具，支持金丝雀版本判断 ([a58c103](https://github.com/ikenxuan/karin-plugin-kkk/commit/a58c10374d2ad47cbfc554a0d13ef0a6cfd66dff))
+
+
+### 🐛 错误修复
+
+* 发版脚本 ([ea51d4b](https://github.com/ikenxuan/karin-plugin-kkk/commit/ea51d4bd3b262ea3d1947790757d526c85acfc43))
+
+
+### ♻️ 代码重构
+
+* 重构 core 平台与模块目录结构 ([074419b](https://github.com/ikenxuan/karin-plugin-kkk/commit/074419b5fa510826a43225b0d955ebdff688f599))
+
 ## [2.46.0-beta.3](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0-beta.2...v2.46.0-beta.3) (2026-12-01)
 
 
