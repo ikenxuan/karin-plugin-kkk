@@ -321,11 +321,24 @@ jobs:
         id: publish_pkg
         working-directory: packages/core
         run: |
-          if ! npx --yes pkg-pr-new publish --json output.json --comment=off --compact --packageManager=pnpm > pkg-output.txt 2>&1; then
+          for attempt in 1 2 3 4; do
+            if npx --yes pkg-pr-new publish --json output.json --comment=off --compact --packageManager=pnpm > pkg-output.txt 2>&1; then
+              break
+            fi
+
+            # The pkg-pr-new app registers the active workflow from a workflow_run webhook.
+            # Retry only the missing-registration 404 in case webhook delivery is delayed.
+            if [ "$attempt" -lt 4 ] && grep -Fq 'There is no workflow defined for ' pkg-output.txt; then
+              delay=$((attempt * 10))
+              echo "::warning::pkg-pr-new has not registered this workflow run yet; retrying in ${delay}s (${attempt}/3)"
+              sleep "$delay"
+              continue
+            fi
+
             echo "::error::pkg-pr-new publish failed; last 100 lines of captured output follow"
             tail -n 100 pkg-output.txt
             exit 1
-          fi
+          done
 
           ACTUAL_INSTALL_URL=$(grep -oE 'https://pkg\.pr\.new/[^[:space:]`]+' pkg-output.txt | head -n 1 || echo "")
 
