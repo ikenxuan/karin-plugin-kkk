@@ -321,7 +321,11 @@ jobs:
         id: publish_pkg
         working-directory: packages/core
         run: |
-          npx --yes pkg-pr-new publish --json output.json --comment=off --compact --packageManager=pnpm > pkg-output.txt 2>&1
+          if ! npx --yes pkg-pr-new publish --json output.json --comment=off --compact --packageManager=pnpm > pkg-output.txt 2>&1; then
+            echo "::error::pkg-pr-new publish failed; last 100 lines of captured output follow"
+            tail -n 100 pkg-output.txt
+            exit 1
+          fi
 
           ACTUAL_INSTALL_URL=$(grep -oE 'https://pkg\.pr\.new/[^[:space:]`]+' pkg-output.txt | head -n 1 || echo "")
 
