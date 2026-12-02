@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 
 // 引入即注册真实解析器（node_modules → data: URL）
-import '@/module/utils/emojiAssets'
+import '@/module/utils/media/emojiAssets'
 import {
   APPLE_EMOJI_64_FILES,
   createEmojiNode,

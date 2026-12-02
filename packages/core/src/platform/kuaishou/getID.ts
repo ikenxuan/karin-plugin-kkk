@@ -1,5 +1,5 @@
-import { Networks } from '@/module'
-import { logger } from '@/module/utils/logger'
+import { Networks } from '@/module/utils/Network'
+import { logger } from '@/module/utils/runtime/logger'
 import type { KuaishouDataTypes } from '@/types'
 
 export interface ExtendedKuaishouOptionsType {

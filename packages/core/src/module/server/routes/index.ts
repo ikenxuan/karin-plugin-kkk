@@ -4,9 +4,9 @@
 import { app as karinApp } from 'node-karin'
 import express from 'node-karin/express'
 
-import { Config } from '@/module/utils/Config'
-import { logger } from '@/module/utils/logger'
-import { templateFonts } from '@/module/utils/templateFonts'
+import { Config } from '@/module/utils/config/Config'
+import { templateFonts } from '@/module/utils/media/templateFonts'
+import { logger } from '@/module/utils/runtime/logger'
 
 import { API_V1_PREFIX, ASSETS_PREFIX, KKK_PREFIX, SSR_PREFIX } from '../constants/routes'
 import { createReloadableAmagiRouter } from './amagi'

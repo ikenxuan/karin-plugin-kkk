@@ -1,9 +1,9 @@
 import karin, { config, segment } from 'node-karin'
 
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
 
-import { getReachableMasterBots } from '../bot'
-import { Config } from '../Config'
+import { getReachableMasterBots } from '../common/bot'
+import { Config } from '../config/Config'
 import type { renderErrorImage } from './render'
 import type { ErrorContext } from './types'
 import { isPushTask } from './utils'

@@ -111,14 +111,14 @@ vi.mock('@ikenxuan/amagi', () => ({
   createAmagiClient: runtime.legacyFactory
 }))
 
-vi.mock('@/module/utils/logger', () => ({
+vi.mock('@/module/utils/runtime/logger', () => ({
   logger: runtime.logger
 }))
 
 vi.mock('node-karin/root', () => ({ karinPathBase: 'C:/karin/base', karinPathTemp: 'C:/karin/temp' }))
 vi.mock('@/root', () => ({ Root: { pluginName: 'karin-plugin-kkk' } }))
 
-vi.mock('../src/module/utils/Config', () => ({
+vi.mock('../src/module/utils/config/Config', () => ({
   Config: runtime.config
 }))
 
@@ -136,7 +136,7 @@ import {
   reloadAmagiConfig,
   SOFT_ERROR_CODES,
   softFetch
-} from '../src/module/utils/amagiClient'
+} from '../src/module/utils/amagi/client'
 
 /** 绕过类型看运行时行为：这些方法只存在于本用例的假 client 上 */
 const probe = (fetcher: unknown) =>

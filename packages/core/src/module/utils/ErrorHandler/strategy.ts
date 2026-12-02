@@ -1,4 +1,4 @@
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
 
 import type { ErrorStrategy } from './types'
 

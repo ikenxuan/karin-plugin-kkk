@@ -15,10 +15,12 @@ const runtime = vi.hoisted(() => ({
 vi.mock('node:fs', () => ({ default: { writeFileSync: runtime.writeFile } }))
 vi.mock('node-karin', () => ({ karin: { ctx: vi.fn() } }))
 vi.mock('@/module', () => ({ Common: { tempDri: { default: 'test-temp/' } }, Render: runtime.render }))
-vi.mock('@/module/utils/Config', () => ({ Config: { Modify: runtime.modify } }))
-vi.mock('@/module/utils/bot', () => ({ resolveTriggerAvatarUrl: vi.fn(async () => 'https://example.com/avatar.png') }))
-vi.mock('@/module/utils/logger', () => ({ logger: { debug: vi.fn(), mark: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
-vi.mock('@/module/utils/amagiClient', () => ({
+vi.mock('@/module/utils/common/Common', () => ({ Common: { tempDri: { default: 'test-temp/' } } }))
+vi.mock('@/module/utils/Render', () => ({ Render: runtime.render }))
+vi.mock('@/module/utils/config/Config', () => ({ Config: { Modify: runtime.modify } }))
+vi.mock('@/module/utils/common/bot', () => ({ resolveTriggerAvatarUrl: vi.fn(async () => 'https://example.com/avatar.png') }))
+vi.mock('@/module/utils/runtime/logger', () => ({ logger: { debug: vi.fn(), mark: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('@/module/utils/amagi/client', () => ({
   getAmagiClient: () => ({
     kuaishou: { auth: { qrcode: runtime.kuaishouQrcode } },
     xiaohongshu: { auth: { qrcode: runtime.xiaohongshuQrcode } }
@@ -26,8 +28,8 @@ vi.mock('@/module/utils/amagiClient', () => ({
   reloadAmagiConfig: runtime.reload
 }))
 
-import { kuaishouLogin } from '@/platform/kuaishou/login'
-import { xiaohongshuLogin } from '@/platform/xiaohongshu/login'
+import { kuaishouLogin } from '@/platform/kuaishou/auth/login'
+import { xiaohongshuLogin } from '@/platform/xiaohongshu/auth/login'
 
 const platforms = [
   { name: '快手', key: 'kuaishou', login: kuaishouLogin, qrcode: runtime.kuaishouQrcode, cookie: 'passToken=test; userId=test-user' },

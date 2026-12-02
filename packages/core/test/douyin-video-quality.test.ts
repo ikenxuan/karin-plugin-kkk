@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatDouyinQualityLabel, selectDouyinVideoSource } from '../src/platform/douyin/videoQuality'
+import { formatDouyinQualityLabel, selectDouyinVideoSource } from '../src/platform/douyin/content/videoQuality'
 
 const createVideoWork = (isByteVC1: number, urlKey: string) => {
   const byteVCVersion = isByteVC1 === 2 ? '2' : '1'

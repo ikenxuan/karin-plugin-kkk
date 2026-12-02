@@ -1,12 +1,13 @@
 import jpeg from 'jpeg-js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
 
 const mockState = vi.hoisted(() => ({ theme: 3, useDarkTheme: false, coverResponse: null as Uint8Array | null }))
 
 vi.mock('@/module', () => ({ Common: { useDarkTheme: () => mockState.useDarkTheme } }))
-vi.mock('@/module/utils/Config', () => ({
+vi.mock('@/module/utils/common/Common', () => ({ Common: { useDarkTheme: () => mockState.useDarkTheme } }))
+vi.mock('@/module/utils/config/Config', () => ({
   Config: {
     app: {
       get Theme() {
@@ -15,7 +16,7 @@ vi.mock('@/module/utils/Config', () => ({
     }
   }
 }))
-vi.mock('@/module/utils/logger', () => ({ logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn() } }))
+vi.mock('@/module/utils/runtime/logger', () => ({ logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn() } }))
 vi.mock('node-karin/axios', () => ({ default: { get: vi.fn(async () => ({ data: mockState.coverResponse })) } }))
 
 type CoverThemeApi = {

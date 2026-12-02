@@ -11,13 +11,14 @@ import {
 import { format, fromUnixTime } from 'date-fns'
 import type { ImageElement, Message } from 'node-karin'
 
-import { Count, Render } from '@/module/utils'
-import { douyinWebApi } from '@/module/utils/amagiClient'
-import { pickChromiumImageUrl, processDouyinImageUrl, resolveDouyinWorkCoverUrl } from '@/platform/douyin/image'
+import { douyinWebApi } from '@/module/utils/amagi/client'
+import { Count } from '@/module/utils/common/Common'
+import { Render } from '@/module/utils/Render'
+import { pickChromiumImageUrl, processDouyinImageUrl, resolveDouyinWorkCoverUrl } from '@/platform/douyin/content/image'
+import { type dyVideo, formatDouyinQualityLabel } from '@/platform/douyin/content/videoQuality'
 import type { DouyinAwemeImage, DouyinLiveDetailData, DouyinTextExtra, DouyinWorkDetailData } from '@/platform/douyin/types'
-import { type dyVideo, formatDouyinQualityLabel } from '@/platform/douyin/videoQuality'
 
-import { DouyinWorkMainType, type DouyinWorkTypeInfo, getWorkTypeInfo } from '../workType'
+import { DouyinWorkMainType, type DouyinWorkTypeInfo, getWorkTypeInfo } from '../content/workType'
 
 /** 作品作者或订阅者用户对象（aweme author 与用户主页 user 的联合） */
 type DouyinUserLike = DouyinWorkDetailData['author'] | DouyinUserProfileResponse['user']

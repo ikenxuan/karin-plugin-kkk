@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { validateConfig } from '../../web/src/components/common/config-panel/validation'
 import type { ConfigType } from '../../web/src/types/config'
 import defaultConfig from '../config/default_config/config.json'
-import { getDouyinAppSignerBaseUrl } from '../src/platform/douyin/appSignerUrl'
+import { getDouyinAppSignerBaseUrl } from '../src/module/utils/amagi/douyinShare'
 
 const validBaseUrls = [
   { input: 'http://127.0.0.1:8787', baseUrl: 'http://127.0.0.1:8787' },

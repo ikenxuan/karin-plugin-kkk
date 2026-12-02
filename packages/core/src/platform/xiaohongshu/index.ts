@@ -1,3 +1,4 @@
 export * from './getID'
-export * from './login'
-export * from './xiaohongshu'
+export * from './auth/login'
+export * from './content/comments'
+export * from './content/xiaohongshu'

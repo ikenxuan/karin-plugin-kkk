@@ -3,9 +3,9 @@ import path from 'node:path'
 
 import type { AxiosInstance } from 'node-karin/axios'
 
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
 
-import { Config } from '../Config'
+import { Config } from '../config/Config'
 import { sanitizeFilename } from './helpers'
 
 /**

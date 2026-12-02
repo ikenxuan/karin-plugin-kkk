@@ -11,26 +11,10 @@ import type { DouyinUserVideoListData } from '@template/template/douyin/user_pro
 import { format } from 'date-fns'
 import karin, { type Elements, common, Message, mkdirSync, segment, SendMessage } from 'node-karin'
 
-import type { ParseWorkType } from '@/module/db'
-import {
-  Base,
-  baseHeaders,
-  buildGoogleMotionPhoto,
-  Common,
-  Count,
-  downloadFile,
-  downloadVideo,
-  fileInfo,
-  type LiveImageMergeOptions,
-  loopVideoWithTransition,
-  Networks,
-  processLocalImageFile,
-  processImageUrl,
-  Render,
-  uploadFile
-} from '@/module/utils'
-import { Config } from '@/module/utils/Config'
-import { createEmojiReactionFlow, type EmojiReactionFlow, settleEmojiReaction } from '@/module/utils/EmojiReaction'
+import type { ParseWorkType } from '@/module/db/statistics'
+import { Base, downloadFile, downloadVideo, fileInfo, uploadFile } from '@/module/utils/common/Base'
+import { Common, Count } from '@/module/utils/common/Common'
+import { createEmojiReactionFlow, type EmojiReactionFlow, settleEmojiReaction } from '@/module/utils/common/EmojiReaction'
 import {
   EPISODE_SELECTION_PAGE_SIZE,
   EPISODE_SELECTION_TTL_SECONDS,
@@ -43,16 +27,22 @@ import {
   parseEpisodeNumber,
   parseEpisodePosterPageAction,
   setEpisodeSelectionMessage
-} from '@/module/utils/EpisodeSelection'
-import { logger } from '@/module/utils/logger'
-import { douyinComments, sendDouyinCommentImages } from '@/platform/douyin'
-import { burnDouyinDanmaku, type DouyinDanmakuElem } from '@/platform/douyin/danmaku'
-import { pickChromiumImageUrl } from '@/platform/douyin/image'
+} from '@/module/utils/common/EpisodeSelection'
+import { Config } from '@/module/utils/config/Config'
+import { loopVideoWithTransition, type LiveImageMergeOptions } from '@/module/utils/media/FFmpeg'
+import { processLocalImageFile, processImageUrl } from '@/module/utils/media/ImageHelper'
+import { buildGoogleMotionPhoto } from '@/module/utils/media/MotionPhoto'
+import { baseHeaders, Networks } from '@/module/utils/Network'
+import { Render } from '@/module/utils/Render'
+import { logger } from '@/module/utils/runtime/logger'
+import { douyinComments, sendDouyinCommentImages } from '@/platform/douyin/content/comments'
+import { burnDouyinDanmaku, type DouyinDanmakuElem } from '@/platform/douyin/content/danmaku'
+import { pickChromiumImageUrl } from '@/platform/douyin/content/image'
+import { selectDouyinVideoSource, type dyVideo, buildDouyinPlayUrl } from '@/platform/douyin/content/videoQuality'
+import { getDouyinLiveImageSendPolicy } from '@/platform/douyin/content/workType'
 import { renderWorkImage } from '@/platform/douyin/push/render'
-import { toDouyinShortUrl } from '@/platform/douyin/shortUrl'
+import { toDouyinShortUrl } from '@/platform/douyin/share/shortUrl'
 import { buildDouyinWorkDetail, mergeDouyinArticleInfo, type DouyinAwemeImage } from '@/platform/douyin/types'
-import { selectDouyinVideoSource, type dyVideo, buildDouyinPlayUrl } from '@/platform/douyin/videoQuality'
-import { getDouyinLiveImageSendPolicy } from '@/platform/douyin/workType'
 import { DouyinDataTypes, DouyinIdData } from '@/types'
 
 let mp4size = ''

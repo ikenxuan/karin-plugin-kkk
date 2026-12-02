@@ -114,8 +114,8 @@ const utils = vi.hoisted(() => ({
 
 vi.mock('@/module', () => utils)
 vi.mock('@/module/utils', () => utils)
-vi.mock('@/module/utils/Config', () => ({ Config: { ...runtime.config, Modify: runtime.modify } }))
-vi.mock('@/module/utils/logger', () => ({
+vi.mock('@/module/utils/config/Config', () => ({ Config: { ...runtime.config, Modify: runtime.modify } }))
+vi.mock('@/module/utils/runtime/logger', () => ({
   logger: runtime.logger
 }))
 vi.mock('node-karin', () => ({
@@ -130,10 +130,14 @@ vi.mock('node-karin', () => ({
   segment: { image: (file: string) => ({ type: 'image', file }), text: (text: string) => ({ type: 'text', text }) },
   mkdirSync: vi.fn()
 }))
-vi.mock('@/module/utils/EmojiReaction', () => ({ createEmojiReactionFlow: vi.fn(), settleEmojiReaction: vi.fn() }))
-vi.mock('@/module/utils/EpisodeSelection', () => ({ EPISODE_SELECTION_PAGE_SIZE: 8, EPISODE_SELECTION_TTL_SECONDS: 110 }))
+vi.mock('@/module/utils/common/EmojiReaction', () => ({ createEmojiReactionFlow: vi.fn(), settleEmojiReaction: vi.fn() }))
+vi.mock('@/module/utils/common/EpisodeSelection', () => ({ EPISODE_SELECTION_PAGE_SIZE: 8, EPISODE_SELECTION_TTL_SECONDS: 110 }))
+vi.mock('@/platform/douyin/content/comments', () => ({
+  douyinComments: runtime.parseComments,
+  sendDouyinCommentImages: runtime.sendCommentImages
+}))
 vi.mock('@/platform/douyin', async () => {
-  const { buildDouyinPlayUrl, selectDouyinVideoSource } = await import('@/platform/douyin/videoQuality')
+  const { buildDouyinPlayUrl, selectDouyinVideoSource } = await import('@/platform/douyin/content/videoQuality')
   return {
     douyinComments: runtime.parseComments,
     sendDouyinCommentImages: runtime.sendCommentImages,
@@ -142,12 +146,12 @@ vi.mock('@/platform/douyin', async () => {
     selectDouyinVideoSource
   }
 })
-vi.mock('@/platform/douyin/videoQuality', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/platform/douyin/videoQuality')>()),
+vi.mock('@/platform/douyin/content/videoQuality', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/platform/douyin/content/videoQuality')>()),
   buildDouyinPlayUrl: (address: { url_list: string[] }) => address.url_list[0]
 }))
-vi.mock('@/platform/douyin/shortUrl', () => ({ toDouyinShortUrl: async (target: string) => target }))
-vi.mock('@/platform/douyin/danmaku', () => ({ burnDouyinDanmaku: runtime.burnDanmaku }))
+vi.mock('@/platform/douyin/share/shortUrl', () => ({ toDouyinShortUrl: async (target: string) => target }))
+vi.mock('@/platform/douyin/content/danmaku', () => ({ burnDouyinDanmaku: runtime.burnDanmaku }))
 vi.mock('@/platform/douyin/push/post', () => ({ processPostList: runtime.processors.post }))
 vi.mock('@/platform/douyin/push/favorite', () => ({ processFavoriteList: runtime.processors.favorite }))
 vi.mock('@/platform/douyin/push/recommend', () => ({ processRecommendList: runtime.processors.recommend }))
@@ -158,6 +162,25 @@ vi.mock('@/platform/douyin/push/render', () => ({
   renderRecommendImage: vi.fn(),
   renderLiveImage: vi.fn()
 }))
+
+vi.mock('@/module/db', () => ({ douyinDB: runtime.db, cleanOldDynamicCache: runtime.cleanOldDynamicCache }))
+vi.mock('@/module/utils/common/Base', () => ({
+  Base: utils.Base,
+  downloadFile: utils.downloadFile,
+  downloadVideo: utils.downloadVideo,
+  uploadFile: utils.uploadFile,
+  fileInfo: vi.fn()
+}))
+vi.mock('@/module/utils/common/Common', () => ({ Common: utils.Common, Count: utils.Count }))
+vi.mock('@/module/utils/media/FFmpeg', () => ({ loopVideoWithTransition: vi.fn(), fixM4sFile: vi.fn(), mergeVideoAudio: vi.fn() }))
+vi.mock('@/module/utils/media/ImageHelper', () => ({ processLocalImageFile: vi.fn(), processImageUrl: utils.processImageUrl }))
+vi.mock('@/module/utils/media/MotionPhoto', () => ({ buildGoogleMotionPhoto: vi.fn() }))
+vi.mock('@/module/utils/Network', () => ({
+  Networks: utils.Networks,
+  baseHeaders: utils.baseHeaders,
+  extractTotalBytesFromHeaders: vi.fn()
+}))
+vi.mock('@/module/utils/Render', () => ({ Render: runtime.render }))
 
 import { DouYin } from '@/platform/douyin/douyin'
 import { DouYinpush } from '@/platform/douyin/push'

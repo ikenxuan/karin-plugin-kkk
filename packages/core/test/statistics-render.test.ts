@@ -9,7 +9,7 @@ import { GlobalStatistics } from '../ktr/template/statistics/global/components/G
 import type { GlobalStatisticsData } from '../ktr/template/statistics/global/components/types'
 import { GroupStatistics } from '../ktr/template/statistics/group/components/GroupStatistics'
 import type { GroupStatisticsData } from '../ktr/template/statistics/group/components/types'
-import { buildDitherAvatar } from '../src/module/utils/avatar'
+import { buildDitherAvatar } from '../src/module/utils/media/avatar'
 
 /**
  * 两张统计海报的整树 SSR 冒烟测试。

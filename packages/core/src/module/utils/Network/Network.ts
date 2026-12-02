@@ -1,9 +1,9 @@
 import type { AxiosInstance, AxiosRequestConfig, AxiosResponse, ResponseType } from 'node-karin/axios'
 import axios, { AxiosError } from 'node-karin/axios'
 
-import { logger } from '@/module/utils/logger'
-import { bilibiliCdn } from '@/platform/bilibili/cdn'
-import { downloadBilibiliCdn } from '@/platform/bilibili/cdn-transfer'
+import { logger } from '@/module/utils/runtime/logger'
+import { bilibiliCdn } from '@/platform/bilibili/cdn/cdn'
+import { downloadBilibiliCdn } from '@/platform/bilibili/cdn/cdn-transfer'
 import { NetworksConfigType } from '@/types'
 
 import { BASE_HEADERS } from './constants'

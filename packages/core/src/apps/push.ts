@@ -1,10 +1,10 @@
 import karin from 'node-karin'
 
 import { bilibiliDB, douyinDB } from '@/module/db'
-import { bilibiliApi, douyinWebApi } from '@/module/utils/amagiClient'
-import { Config } from '@/module/utils/Config'
+import { bilibiliApi, douyinWebApi } from '@/module/utils/amagi/client'
+import { Config } from '@/module/utils/config/Config'
 import { wrapWithErrorHandler } from '@/module/utils/ErrorHandler'
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
 import { Bilibilipush, DouYinpush, getBilibiliID, getDouyinID } from '@/platform'
 
 // 包装抖音推送任务

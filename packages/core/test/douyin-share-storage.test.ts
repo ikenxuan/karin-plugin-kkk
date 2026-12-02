@@ -14,9 +14,9 @@ vi.mock('node-karin/root', () => ({
   }
 }))
 vi.mock('@/root', () => ({ Root: { pluginName: 'karin-plugin-kkk' } }))
-vi.mock('@/module/utils/logger', () => ({ logger: { warn: vi.fn() } }))
+vi.mock('@/module/utils/runtime/logger', () => ({ logger: { warn: vi.fn() } }))
 
-import { prepareDouyinShareDataFile } from '@/platform/douyin/shareStorage'
+import { prepareDouyinShareDataFile } from '@/module/utils/amagi/douyinShare'
 
 const prefix = join(tmpdir(), 'kkk-test-share-storage-')
 beforeEach(() => {

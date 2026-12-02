@@ -1,10 +1,10 @@
 import { type Message } from 'node-karin'
 import axios from 'node-karin/axios'
 
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
 import type { DouyinDataTypes } from '@/types'
 
-import { DouyinWorkMainType } from './workType'
+import { DouyinWorkMainType } from './content/workType'
 
 export interface DouyinIdData {
   type: DouyinDataTypes[keyof DouyinDataTypes]

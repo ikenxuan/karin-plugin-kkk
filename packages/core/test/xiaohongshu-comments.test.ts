@@ -12,13 +12,13 @@ const runtime = vi.hoisted(() => ({
   commentReplies: vi.fn()
 }))
 
-vi.mock('@/module/utils/Config', () => ({ Config: runtime.config }))
+vi.mock('@/module/utils/config/Config', () => ({ Config: runtime.config }))
 
-vi.mock('@/module/utils/logger', () => ({ logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('@/module/utils/runtime/logger', () => ({ logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
-vi.mock('@/module/utils/amagiClient', () => ({ xiaohongshuApi: { commentReplies: runtime.commentReplies } }))
+vi.mock('@/module/utils/amagi/client', () => ({ xiaohongshuApi: { commentReplies: runtime.commentReplies } }))
 
-import { xiaohongshuComments } from '@/platform/xiaohongshu/comments'
+import { xiaohongshuComments } from '@/platform/xiaohongshu/content/comments'
 
 /** 用例里的小红书 ck 配置（有值即视为「已配置」） */
 const CONFIGURED_CK = 'web_session=abc; a1=xyz'

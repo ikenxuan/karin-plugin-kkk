@@ -1,8 +1,8 @@
 import type { DouyinUserProfileResponse } from '@ikenxuan/amagi'
 
-import { douyinDB } from '@/module'
-import type { douyinWebApi } from '@/module/utils/amagiClient'
-import { logger } from '@/module/utils/logger'
+import { douyinDB } from '@/module/db'
+import type { douyinWebApi } from '@/module/utils/amagi/client'
+import { logger } from '@/module/utils/runtime/logger'
 import type { douyinPushItem } from '@/types/config/pushlist'
 
 import type { DouyinLivePushItem } from './types'

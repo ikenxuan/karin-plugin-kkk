@@ -4,7 +4,7 @@ import path from 'node:path'
 import { karinPathBase } from 'node-karin/root'
 import sqlite3, { sqlite3 as sqlite3Types } from 'node-karin/sqlite3'
 
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
 // 直接吃 @/root 而不是 @/module/utils 桶：桶会把 ./Common 拖进来，
 // 而 Common 又回头 import @/module（含本文件），形成环。
 import { Root } from '@/root'

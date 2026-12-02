@@ -12,9 +12,9 @@ const runtime = vi.hoisted(() => ({
   warn: vi.fn()
 }))
 
-vi.mock('@/module/utils/amagiClient', () => ({ douyinWebApi: { emojis: runtime.emojis } }))
+vi.mock('@/module/utils/amagi/client', () => ({ douyinWebApi: { emojis: runtime.emojis } }))
 vi.mock('@/module/utils', () => ({ Common: { tempDri: { video: 'D:/test/danmaku/' }, removeFile: runtime.removeFile } }))
-vi.mock('@/module/utils/logger', () => ({
+vi.mock('@/module/utils/runtime/logger', () => ({
   logger: { debug: vi.fn(), error: vi.fn(), info: vi.fn(), mark: vi.fn(), warn: runtime.warn }
 }))
 vi.mock('node:fs', () => ({
@@ -22,7 +22,9 @@ vi.mock('node:fs', () => ({
 }))
 vi.mock('node-karin', () => ({ ffmpeg: runtime.ffmpeg, ffprobe: runtime.ffprobe, render: { render: runtime.render } }))
 
-import { burnDouyinDanmaku, generateDouyinASS } from '@/platform/douyin/danmaku'
+vi.mock('@/module/utils/common/Common', () => ({ Common: { tempDri: { video: 'D:/test/danmaku/' }, removeFile: runtime.removeFile } }))
+
+import { burnDouyinDanmaku, generateDouyinASS } from '@/platform/douyin/content/danmaku'
 
 describe('抖音弹幕消费者的 v7 Web API', () => {
   beforeEach(() => {

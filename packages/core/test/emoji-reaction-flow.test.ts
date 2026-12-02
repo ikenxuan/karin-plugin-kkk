@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('@/module/utils/Config', () => ({ Config: { app: { EmojiReply: true } } }))
-vi.mock('@/module/utils/logger', () => ({ logger: { debug: vi.fn() } }))
+vi.mock('@/module/utils/config/Config', () => ({ Config: { app: { EmojiReply: true } } }))
+vi.mock('@/module/utils/runtime/logger', () => ({ logger: { debug: vi.fn() } }))
 
 import type { Message } from 'node-karin'
 
-import { Config } from '@/module/utils/Config'
-import { createEmojiReactionFlow, isEmojiReactionSettled, setEmojiReaction, settleEmojiReaction } from '@/module/utils/EmojiReaction'
+import { createEmojiReactionFlow, isEmojiReactionSettled, setEmojiReaction, settleEmojiReaction } from '@/module/utils/common/EmojiReaction'
+import { Config } from '@/module/utils/config/Config'
 
 /** QQ 平台表情 ID：👀 / ⏳ / ✅ / ❌ */
 const EYES = 128064

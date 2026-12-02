@@ -1,5 +1,5 @@
 import { Root } from '@/module'
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
 
 const start = globalThis.__kkkLoadStart
 const elapsedMs = typeof start === 'bigint' ? Number(process.hrtime.bigint() - start) / 1_000_000 : 0

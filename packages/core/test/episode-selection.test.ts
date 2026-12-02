@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/module', () => ({ Count: vi.fn() }))
-vi.mock('@/module/utils/Config', () => ({ Config: {} }))
-vi.mock('@/module/utils/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn() } }))
+vi.mock('@/module/utils/config/Config', () => ({ Config: {} }))
+vi.mock('@/module/utils/runtime/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn() } }))
 vi.mock('node-karin', () => ({
   segment: {
     text: (text: string) => ({ type: 'text', text }),
@@ -36,7 +36,7 @@ import {
   parseEpisodeSelectionAction,
   resolveEpisodeTarget,
   touchEpisodeSelection
-} from '@/module/utils/EpisodeSelection'
+} from '@/module/utils/common/EpisodeSelection'
 
 const createSession = (
   scene: 'friend' | 'group' = 'group',

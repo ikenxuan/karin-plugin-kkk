@@ -7,7 +7,7 @@ const runtime = vi.hoisted(() => ({
   encode: vi.fn()
 }))
 
-vi.mock('@/module/utils', () => ({
+vi.mock('@/module/utils/Network', () => ({
   Networks: class {
     constructor(_options: unknown) {}
 
@@ -18,8 +18,13 @@ vi.mock('@/module/utils', () => ({
 vi.mock('heic-decode', () => ({ default: runtime.decode }))
 vi.mock('jpeg-js', () => ({ default: { encode: runtime.encode } }))
 
-import { isHeicDouyinImageUrl, pickChromiumImageUrl, processDouyinImageUrl, resolveDouyinWorkCoverUrl } from '@/platform/douyin/image'
-import { getWorkCoverCandidates, getWorkCoverUrl } from '@/platform/douyin/workType'
+import {
+  isHeicDouyinImageUrl,
+  pickChromiumImageUrl,
+  processDouyinImageUrl,
+  resolveDouyinWorkCoverUrl
+} from '@/platform/douyin/content/image'
+import { getWorkCoverCandidates, getWorkCoverUrl } from '@/platform/douyin/content/workType'
 
 describe('抖音图片浏览器兼容处理', () => {
   beforeEach(() => {

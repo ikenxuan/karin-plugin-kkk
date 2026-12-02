@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 
-import * as api from '../src/platform/bilibili/cdn'
+import * as api from '../src/platform/bilibili/cdn/cdn'
 
 const official = 'https://upos-sz-mirrorcos.bilivideo.com/video.m4s?deadline=123&sign=a%2Fb'
 const edge = 'https://b-test.edge.mountaintoys.cn:4483/video.m4s?deadline=123&sign=a%2Fb'

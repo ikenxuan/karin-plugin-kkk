@@ -4,11 +4,11 @@ import path from 'node:path'
 import karin from 'node-karin'
 
 import { Common } from '@/module'
-import { Config } from '@/module/utils/Config'
+import { Config } from '@/module/utils/config/Config'
 import { wrapWithErrorHandler } from '@/module/utils/ErrorHandler'
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
 import { bilibiliLogin, bilibiliRefreshLogin, kuaishouLogin, xiaohongshuLogin } from '@/platform'
-import { douyinLogin } from '@/platform/douyin/login'
+import { douyinLogin } from '@/platform/douyin/auth/login'
 
 // 包装缓存清理任务
 const handleCacheCleanup = wrapWithErrorHandler(

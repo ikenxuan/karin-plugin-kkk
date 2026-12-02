@@ -79,13 +79,16 @@ vi.mock('@ikenxuan/amagi', async (importOriginal) => {
   }
 })
 
-vi.mock('@/module/utils/Config', () => ({ Config: runtime.config }))
-vi.mock('@/module/utils/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
-vi.mock('@/platform/douyin/shareStorage', () => ({ prepareDouyinShareDataFile: () => 'test-only-session.json' }))
+vi.mock('@/module/utils/config/Config', () => ({ Config: runtime.config }))
+vi.mock('@/module/utils/runtime/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('@/module/utils/amagi/douyinShare', () => ({
+  getDouyinAppSignerBaseUrl: () => 'http://signer.test',
+  prepareDouyinShareDataFile: () => 'test-only-session.json'
+}))
 vi.mock('@/module/utils/RiskVerify', () => ({ handleRiskChallenge: vi.fn().mockResolvedValue(false) }))
 
-import { AmagiError, bilibiliApi, douyinAppApi, getAmagiClient } from '@/module/utils/amagiClient'
-import { resolveDouyinShareCommand } from '@/platform/douyin/shareCommand'
+import { AmagiError, bilibiliApi, douyinAppApi, getAmagiClient } from '@/module/utils/amagi/client'
+import { resolveDouyinShareCommand } from '@/platform/douyin/share/shareCommand'
 
 describe('默认工厂的真实 SDK 请求回归', () => {
   beforeEach(() => {

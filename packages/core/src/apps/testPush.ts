@@ -1,17 +1,17 @@
 import type { DouyinUserProfileResponse } from '@ikenxuan/amagi'
 import karin, { type ImageElement } from 'node-karin'
 
-import { douyinWebApi } from '@/module/utils/amagiClient'
-import { Config } from '@/module/utils/Config'
+import { douyinWebApi } from '@/module/utils/amagi/client'
+import { Config } from '@/module/utils/config/Config'
 import { wrapWithErrorHandler } from '@/module/utils/ErrorHandler'
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
+import { buildDouyinPlayUrl, selectDouyinVideoSource, type dyVideo } from '@/platform/douyin/content/videoQuality'
+import { getWorkTypeInfo } from '@/platform/douyin/content/workType'
 import { getDouyinID } from '@/platform/douyin/getID'
 import { renderFavoriteImage, renderLiveImage, renderRecommendImage, renderWorkImage } from '@/platform/douyin/push/render'
-import { toDouyinShortUrl } from '@/platform/douyin/shortUrl'
+import { toDouyinShortUrl } from '@/platform/douyin/share/shortUrl'
 import { buildDouyinWorkDetail } from '@/platform/douyin/types'
 import type { DouyinWorkDetailData } from '@/platform/douyin/types'
-import { buildDouyinPlayUrl, selectDouyinVideoSource, type dyVideo } from '@/platform/douyin/videoQuality'
-import { getWorkTypeInfo } from '@/platform/douyin/workType'
 
 /** 构建与生产推送一致的作品二维码短链（签发失败回退原链接）。 */
 async function buildWorkShareLink(aweme: DouyinWorkDetailData, selectedVideo: dyVideo | null): Promise<string> {

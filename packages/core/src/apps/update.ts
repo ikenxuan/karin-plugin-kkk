@@ -15,13 +15,13 @@ import karin, {
 import axios from 'node-karin/axios'
 
 import { Render, Root } from '@/module'
-import { getBuildMetadata } from '@/module/utils/build-metadata'
-import { getChangelogImage } from '@/module/utils/changelog'
-import { Config } from '@/module/utils/Config'
+import { Config } from '@/module/utils/config/Config'
 import { wrapWithErrorHandler } from '@/module/utils/ErrorHandler'
-import { parseReleaseChannel, RELEASE_CHANNEL_LABEL } from '@/module/utils/releaseChannel'
-import { isSemverGreater } from '@/module/utils/semver'
-import { isUpdateVersionNewer } from '@/module/utils/updateVersion'
+import { getChangelogImage } from '@/module/utils/release/changelog'
+import { parseReleaseChannel, RELEASE_CHANNEL_LABEL } from '@/module/utils/release/releaseChannel'
+import { isSemverGreater } from '@/module/utils/release/semver'
+import { isUpdateVersionNewer } from '@/module/utils/release/updateVersion'
+import { getBuildMetadata } from '@/module/utils/runtime/build-metadata'
 
 /** 更新提醒的订阅渠道（与面板 UpdateNotifyChannels 可选项一致） */
 const UPDATE_CHANNELS = ['stable', 'beta', 'rc'] as const

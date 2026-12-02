@@ -5,8 +5,8 @@
 import { createBadRequestResponse, createServerErrorResponse, createSuccessResponse } from 'node-karin'
 import type { Request, Response } from 'node-karin/express'
 
-import { reloadAmagiConfig } from '@/module/utils/amagiClient'
-import { Config } from '@/module/utils/Config'
+import { reloadAmagiConfig } from '@/module/utils/amagi/client'
+import { Config } from '@/module/utils/config/Config'
 import type { ConfigType } from '@/types'
 
 /**

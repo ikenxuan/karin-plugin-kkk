@@ -4,7 +4,7 @@
 import { createServerErrorResponse, createSuccessResponse, karin } from 'node-karin'
 import type { RequestHandler } from 'node-karin/express'
 
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
 
 /**
  * Bot 信息接口

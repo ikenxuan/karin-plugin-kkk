@@ -1,10 +1,10 @@
 import type { ApiErrorData } from '@template/template/other/handlerError/components/types'
 import { type Message } from 'node-karin'
 
-import { getBuildMetadata } from '@/module'
-import { createEmojiReactionFlow } from '@/module/utils/EmojiReaction'
-import { logger } from '@/module/utils/logger'
+import { createEmojiReactionFlow } from '@/module/utils/common/EmojiReaction'
 import { runWithVerifyContext } from '@/module/utils/RiskVerify'
+import { getBuildMetadata } from '@/module/utils/runtime/build-metadata'
+import { logger } from '@/module/utils/runtime/logger'
 
 import { renderErrorImage } from './render'
 import { sendErrorToAllMasters, sendErrorToMaster, sendErrorToTrigger } from './sender'

@@ -97,14 +97,14 @@ vi.mock('node-karin', () => ({
 }))
 vi.mock('@/module', () => runtime.module)
 vi.mock('@/module/utils', () => runtime.module)
-vi.mock('@/module/utils/amagiClient', () => ({
+vi.mock('@/module/utils/amagi/client', () => ({
   bilibiliApi: runtime.api,
   softFetch: (fetch: () => Promise<unknown>) => fetch(),
   isSoftFailure: () => false,
   SOFT_ERROR_CODES: { BILIBILI_COMMENTS_DISABLED: 12061 }
 }))
-vi.mock('@/module/utils/Config', () => ({ Config: runtime.config }))
-vi.mock('@/module/utils/logger', () => ({
+vi.mock('@/module/utils/config/Config', () => ({ Config: runtime.config }))
+vi.mock('@/module/utils/runtime/logger', () => ({
   logger: {
     debug: vi.fn(),
     info: vi.fn(),
@@ -119,11 +119,11 @@ vi.mock('@/module/utils/logger', () => ({
     red: (value: unknown) => value
   }
 }))
-vi.mock('@/module/utils/EmojiReaction', () => ({ createEmojiReactionFlow: vi.fn(), settleEmojiReaction: vi.fn() }))
-vi.mock('@/platform/bilibili/danmaku', () => ({ getHotDanmaku: vi.fn() }))
+vi.mock('@/module/utils/common/EmojiReaction', () => ({ createEmojiReactionFlow: vi.fn(), settleEmojiReaction: vi.fn() }))
+vi.mock('@/platform/bilibili/content/danmaku', () => ({ getHotDanmaku: vi.fn() }))
 vi.mock('@/platform/bilibili', async () => ({
-  ...(await import('@/platform/bilibili/genParams')),
-  ...(await import('@/platform/bilibili/comments')),
+  ...(await import('@/platform/bilibili/auth/genParams')),
+  ...(await import('@/platform/bilibili/content/comments')),
   TimeFormatter: { toDateTime: (value: unknown) => String(value), now: () => 'now' },
   generateDecorationCard: () => null,
   parseAdditionalCard: () => null,
@@ -136,7 +136,22 @@ vi.mock('@/platform/bilibili', async () => ({
   selectBilibiliStreamUrl: async (stream?: { base_url: string }) => stream?.base_url
 }))
 
-import { Bilibili } from '@/platform/bilibili/bilibili'
+vi.mock('@/module/db', () => ({ bilibiliDB: runtime.db, cleanOldDynamicCache: vi.fn() }))
+vi.mock('@/module/utils/common/Base', () => ({
+  Base: runtime.module.Base,
+  downloadFile: runtime.download,
+  downloadVideo: vi.fn(),
+  uploadFile: vi.fn(),
+  fileInfo: vi.fn()
+}))
+vi.mock('@/module/utils/common/Common', () => ({ Common: runtime.module.Common, Count: runtime.module.Count }))
+vi.mock('@/module/utils/media/FFmpeg', () => ({ loopVideoWithTransition: vi.fn(), fixM4sFile: vi.fn(), mergeVideoAudio: vi.fn() }))
+vi.mock('@/module/utils/media/ImageHelper', () => ({ processLocalImageFile: vi.fn(), processImageUrl: vi.fn() }))
+vi.mock('@/module/utils/media/MotionPhoto', () => ({ buildGoogleMotionPhoto: vi.fn() }))
+vi.mock('@/module/utils/Network', () => ({ Networks: runtime.module.Networks, baseHeaders: {}, extractTotalBytesFromHeaders: vi.fn() }))
+vi.mock('@/module/utils/Render', () => ({ Render: runtime.render }))
+
+import { Bilibili } from '@/platform/bilibili/content/bilibili'
 import { Bilibilipush, type BilibiliPushItem } from '@/platform/bilibili/push'
 
 const success = <T>(data: T) => ({ success: true, data: { code: 0, data } })

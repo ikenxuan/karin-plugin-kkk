@@ -12,10 +12,10 @@ import { Writable } from 'node:stream'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, vi } from 'vitest'
 
 import { Network } from '../src/module/utils/Network/Network'
-import * as api from '../src/platform/bilibili/cdn'
-import * as transfer from '../src/platform/bilibili/cdn-transfer'
+import * as api from '../src/platform/bilibili/cdn/cdn'
+import * as transfer from '../src/platform/bilibili/cdn/cdn-transfer'
 
-vi.mock('../src/module/utils/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('../src/module/utils/runtime/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 vi.mock('../src/module/utils/Network/constants', async (importOriginal) => {
   const { default: client } = await import('node-karin/axios')
   const request = vi.spyOn(client, 'get').mockResolvedValue({ data: {} })

@@ -11,18 +11,20 @@ const runtime = vi.hoisted(() => ({
   writeFileSync: vi.fn()
 }))
 
-vi.mock('@/module/utils/amagiClient', () => ({
+vi.mock('@/module/utils/amagi/client', () => ({
   getAmagiClient: () => ({ douyin: { web: { auth: { qrcode: runtime.qrcode } } } }),
   reloadAmagiConfig: runtime.reload
 }))
 vi.mock('@/module', () => ({ Common: { tempDri: { default: 'D:/test/login/' } }, Render: runtime.render }))
-vi.mock('@/module/utils/bot', () => ({ resolveTriggerAvatarUrl: async () => 'https://example.test/avatar.png' }))
-vi.mock('@/module/utils/Config', () => ({ Config: { Modify: runtime.modify } }))
-vi.mock('@/module/utils/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn(), mark: vi.fn(), error: vi.fn() } }))
+vi.mock('@/module/utils/common/Common', () => ({ Common: { tempDri: { default: 'D:/test/login/' } } }))
+vi.mock('@/module/utils/Render', () => ({ Render: runtime.render }))
+vi.mock('@/module/utils/common/bot', () => ({ resolveTriggerAvatarUrl: async () => 'https://example.test/avatar.png' }))
+vi.mock('@/module/utils/config/Config', () => ({ Config: { Modify: runtime.modify } }))
+vi.mock('@/module/utils/runtime/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn(), mark: vi.fn(), error: vi.fn() } }))
 vi.mock('node:fs', () => ({ default: { writeFileSync: runtime.writeFileSync } }))
 vi.mock('node-karin', () => ({ karin: { ctx: vi.fn() } }))
 
-import { douyinLogin } from '@/platform/douyin/login'
+import { douyinLogin } from '@/platform/douyin/auth/login'
 
 const createEvent = () => {
   const reply = vi.fn(async (_message: unknown) => ({ messageId: 'message-1' }))

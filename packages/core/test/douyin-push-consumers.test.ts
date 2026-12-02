@@ -22,7 +22,7 @@ const runtime = vi.hoisted(() => ({
   encode: vi.fn()
 }))
 
-vi.mock('@/module/utils/amagiClient', () => ({ douyinWebApi: runtime.web }))
+vi.mock('@/module/utils/amagi/client', () => ({ douyinWebApi: runtime.web }))
 vi.mock('@/module', () => ({ douyinDB: runtime.db }))
 vi.mock('@/module/utils', () => ({
   Count: (value: number) => String(value),
@@ -34,7 +34,17 @@ vi.mock('@/module/utils', () => ({
 }))
 vi.mock('heic-decode', () => ({ default: runtime.decode }))
 vi.mock('jpeg-js', () => ({ default: { encode: runtime.encode } }))
-vi.mock('@/module/utils/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
+vi.mock('@/module/utils/runtime/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn(), info: vi.fn(), error: vi.fn() } }))
+
+vi.mock('@/module/db', () => ({ douyinDB: runtime.db, cleanOldDynamicCache: vi.fn() }))
+vi.mock('@/module/utils/common/Common', () => ({ Common: {}, Count: (value: number) => String(value) }))
+vi.mock('@/module/utils/Render', () => ({ Render: runtime.render }))
+vi.mock('@/module/utils/Network', () => ({
+  Networks: class {
+    getHeaders = runtime.getHeaders
+    returnResult = runtime.returnResult
+  }
+}))
 
 import { processFavoriteList } from '@/platform/douyin/push/favorite'
 import { processLiveStream } from '@/platform/douyin/push/live'

@@ -1,7 +1,9 @@
 import util from 'node:util'
 
-import { formatBuildTime, Render, Root } from '@/module'
-import { AmagiError } from '@/module/utils/amagiClient'
+import { AmagiError } from '@/module/utils/amagi/client'
+import { Render } from '@/module/utils/Render'
+import { formatBuildTime } from '@/module/utils/runtime/build-metadata'
+import { Root } from '@/root'
 
 import type { ErrorContext, RenderErrorOptions } from './types'
 

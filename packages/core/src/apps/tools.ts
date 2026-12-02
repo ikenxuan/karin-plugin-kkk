@@ -2,7 +2,6 @@ import karin, { hooks, type Message } from 'node-karin'
 
 import { Common, downloadVideo } from '@/module'
 import { getStatisticsDB, type ParsePlatform, type ParseWorkType } from '@/module/db'
-import { Config } from '@/module/utils/Config'
 import {
   buildEpisodeSelectionReply,
   buildEpisodeTargetUrl,
@@ -20,12 +19,13 @@ import {
   resolveEpisodeTarget,
   setEpisodeSelectionMessage,
   touchEpisodeSelection
-} from '@/module/utils/EpisodeSelection'
+} from '@/module/utils/common/EpisodeSelection'
+import { Config } from '@/module/utils/config/Config'
 import { wrapWithErrorHandler } from '@/module/utils/ErrorHandler'
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
 import { Bilibili, getBilibiliID } from '@/platform/bilibili'
 import { DouYin, getDouyinID } from '@/platform/douyin'
-import { extractDouyinShareCommand, getDouyinShareCommandPatterns, resolveDouyinShareCommand } from '@/platform/douyin/shareCommand'
+import { extractDouyinShareCommand, getDouyinShareCommandPatterns, resolveDouyinShareCommand } from '@/platform/douyin/share/shareCommand'
 import { fetchKuaishouData, getKuaishouID, Kuaishou } from '@/platform/kuaishou'
 import { getXiaohongshuID, Xiaohongshu } from '@/platform/xiaohongshu'
 

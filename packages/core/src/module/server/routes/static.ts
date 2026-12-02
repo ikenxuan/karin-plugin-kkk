@@ -7,7 +7,7 @@ import path from 'node:path'
 import { createServerErrorResponse } from 'node-karin'
 import express from 'node-karin/express'
 
-import { logger } from '@/module/utils/logger'
+import { logger } from '@/module/utils/runtime/logger'
 import { Root } from '@/root'
 
 const webDistPath = path.join(Root.pluginPath, 'lib', 'web')

@@ -8,7 +8,7 @@ import type { ViteDevServer } from 'vite'
 
 import { APPLE_EMOJI_ASSET_PATH, isAppleEmojiFilename } from './ktr/utils/appleEmoji'
 import { AVATAR_PROXY_PATH, isProxyableAvatarUrl } from './ktr/utils/avatarProxy'
-import { templateFonts } from './src/module/utils/templateFonts'
+import { templateFonts } from './src/module/utils/media/templateFonts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(import.meta.url)
