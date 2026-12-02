@@ -6,6 +6,7 @@ const LaboratoryConfigPage = ({ config, renderers }: ConfigPageProps) => {
   const commandParsePath = ['laboratory', 'douyinApp', 'commandParse']
   const dailyWorkPath = ['laboratory', 'douyinApp', 'dailyWork']
   const appCommentsPath = ['laboratory', 'douyinApp', 'appComments']
+  const imageStickerOverlayPath = ['laboratory', 'douyinApp', 'imageStickerOverlay']
 
   return (
     <>
@@ -33,6 +34,12 @@ const LaboratoryConfigPage = ({ config, renderers }: ConfigPageProps) => {
             'APP评论区',
             '改用 App 评论接口，支持单条多图与 Live Photo。',
             Boolean(getDisabledTooltip(config, appCommentsPath))
+          )}
+          {renderSwitch(
+            imageStickerOverlayPath,
+            '渲染图片贴字',
+            '图片存在 App 贴字时，按接口返回的位置与样式渲染到原图上，再返回合成图片。',
+            Boolean(getDisabledTooltip(config, imageStickerOverlayPath))
           )}
         </>
       )}

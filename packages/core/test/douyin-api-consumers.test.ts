@@ -45,7 +45,7 @@ const runtime = vi.hoisted(() => {
     config: {
       app: { parseTip: false, removeCache: true },
       amagi: { cookies: { douyin: '' } },
-      laboratory: { douyinApp: { dailyWork: false, appComments: false, commandParse: false, signUrl: '' } },
+      laboratory: { douyinApp: { dailyWork: false, appComments: false, commandParse: false, imageStickerOverlay: false, signUrl: '' } },
       douyin: {
         numcomment: 3,
         sendContent: [] as string[],
@@ -229,14 +229,19 @@ const videoWork = {
 
 const createEvent = () => {
   const reply = vi.fn(async (_message: unknown) => ({ messageId: 'message-1' }))
+  const sendForwardMsg = vi.fn(async (..._args: unknown[]) => undefined)
   const event = {
     reply,
     selfId: 'bot-1',
     groupId: 'group-1',
     contact: { scene: 'group', peer: 'group-1' },
-    bot: { getGroupInfo: async () => ({ groupId: 'group-1', groupName: '测试群', avatar: 'https://example.test/group.png' }) }
+    bot: {
+      account: { selfId: 'bot-1', name: '测试机器人' },
+      getGroupInfo: async () => ({ groupId: 'group-1', groupName: '测试群', avatar: 'https://example.test/group.png' }),
+      sendForwardMsg
+    }
   } as unknown as Message
-  return { event, reply }
+  return { event, reply, sendForwardMsg }
 }
 
 const subscription = (pushTypes: Array<'post' | 'favorite' | 'recommend'> = ['post']): douyinPushItem => ({
@@ -257,6 +262,7 @@ beforeEach(() => {
   runtime.config.douyin.commentImageCollection = false
   runtime.config.laboratory.douyinApp.dailyWork = false
   runtime.config.laboratory.douyinApp.appComments = false
+  runtime.config.laboratory.douyinApp.imageStickerOverlay = false
   runtime.config.pushlist.douyin = []
   runtime.web.work.mockResolvedValue(success('douyin.parseWork', { aweme_detail: videoWork }))
   runtime.web.comments.mockResolvedValue(success('douyin.comments', { comments: [], total: 0 }))
@@ -553,6 +559,164 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     expect(runtime.processImageUrl).not.toHaveBeenCalledWith(heicCover, videoWork.desc)
   })
 
+  const stickerTrack = (x: number, y: number) =>
+    JSON.stringify([
+      {
+        checked_position: false,
+        global_width: 720,
+        global_height: 1446,
+        global_x: x,
+        global_y: y,
+        global_w: 0.25,
+        global_h: 0.03,
+        x,
+        y,
+        w: 0.25,
+        h: 0.03,
+        r: 0,
+        s: 1,
+        p: -1
+      }
+    ])
+
+  it('开启贴字合成时，按图片坐标调用 KTR 模板并只转发合成图片', async () => {
+    runtime.config.laboratory.douyinApp.dailyWork = true
+    runtime.config.laboratory.douyinApp.imageStickerOverlay = true
+    const firstImageUrl = 'https://example.test/image-1.jpg'
+    const secondImageUrl = 'https://example.test/image-2.jpg'
+    runtime.app.work.mockResolvedValue(
+      success('douyin.appParseWork', {
+        aweme_detail: {
+          ...videoWork,
+          aweme_type: 68,
+          is_slides: false,
+          preview_title: '贴字图集',
+          images: [
+            { clip_type: 2, width: 1440, height: 1918, url_list: [firstImageUrl] },
+            { clip_type: 2, width: 1440, height: 2890, url_list: [secondImageUrl] }
+          ],
+          interaction_stickers: [
+            {
+              image_index: 0,
+              track_info: stickerTrack(0.1, 0.2),
+              tag_interaction: { title: '第一张贴字', custom_tag: { name: '第一张贴字' } }
+            },
+            {
+              image_index: 1,
+              track_info: stickerTrack(0.3, 0.4),
+              tag_interaction: { title: '第二张贴字', custom_tag: { name: '第二张贴字' } }
+            }
+          ]
+        }
+      })
+    )
+    runtime.processImageUrl.mockImplementation(async (url: string) => url)
+    const { event, sendForwardMsg } = createEvent()
+    const data: DouyinIdData = { type: 'one_work', aweme_id: '7712002071218368953' }
+
+    expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
+
+    expect(runtime.render).toHaveBeenNthCalledWith(
+      1,
+      event,
+      'douyin/image-sticker',
+      expect.objectContaining({
+        image: firstImageUrl,
+        width: 1440,
+        height: 1918,
+        stickers: [expect.objectContaining({ text: '第一张贴字', x: 0.1, y: 0.2 })]
+      })
+    )
+    expect(runtime.render).toHaveBeenNthCalledWith(
+      2,
+      event,
+      'douyin/image-sticker',
+      expect.objectContaining({
+        image: secondImageUrl,
+        width: 1440,
+        height: 2890,
+        stickers: [expect.objectContaining({ text: '第二张贴字', x: 0.3, y: 0.4 })]
+      })
+    )
+    expect(sendForwardMsg).toHaveBeenCalledOnce()
+    expect(sendForwardMsg.mock.calls[0]?.[1]).toEqual([[image], [image]])
+    expect(JSON.stringify(sendForwardMsg.mock.calls[0]?.[1])).not.toContain('图上文字')
+  })
+
+  it('贴字模板渲染失败时回退原图，不把贴字作为文本消息发送', async () => {
+    runtime.config.laboratory.douyinApp.dailyWork = true
+    runtime.config.laboratory.douyinApp.imageStickerOverlay = true
+    const imageUrl = 'https://example.test/image-1.jpg'
+    runtime.app.work.mockResolvedValue(
+      success('douyin.appParseWork', {
+        aweme_detail: {
+          ...videoWork,
+          aweme_type: 68,
+          is_slides: false,
+          preview_title: '贴字图集',
+          images: [{ clip_type: 2, url_list: [imageUrl] }],
+          interaction_stickers: [
+            {
+              image_index: 0,
+              track_info: stickerTrack(0.1, 0.2),
+              tag_interaction: { title: '第一张贴字', custom_tag: { name: '第一张贴字' } }
+            }
+          ]
+        }
+      })
+    )
+    runtime.render.mockRejectedValueOnce(new Error('render failed'))
+    runtime.processImageUrl.mockImplementation(async (url: string) => url)
+    const { event, reply } = createEvent()
+    const data: DouyinIdData = { type: 'one_work', aweme_id: '7712002071218368953' }
+
+    expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
+
+    expect(runtime.logger.warn).toHaveBeenCalledWith(expect.stringContaining('贴字合成失败'))
+    expect(reply).toHaveBeenCalledWith([{ type: 'image', file: imageUrl }])
+    expect(JSON.stringify(reply.mock.calls)).not.toContain('图上文字')
+  })
+  it('关闭贴字合成时保持原图转发，不把贴字作为文本消息发送', async () => {
+    runtime.config.laboratory.douyinApp.dailyWork = true
+    const firstImageUrl = 'https://example.test/image-1.jpg'
+    const secondImageUrl = 'https://example.test/image-2.jpg'
+    runtime.app.work.mockResolvedValue(
+      success('douyin.appParseWork', {
+        aweme_detail: {
+          ...videoWork,
+          aweme_type: 68,
+          is_slides: false,
+          preview_title: '贴字图集',
+          images: [
+            { clip_type: 2, url_list: [firstImageUrl] },
+            { clip_type: 2, url_list: [secondImageUrl] }
+          ],
+          interaction_stickers: [
+            {
+              image_index: 0,
+              track_info: stickerTrack(0.1, 0.2),
+              tag_interaction: { title: '第一张贴字', custom_tag: { name: '第一张贴字' } }
+            },
+            {
+              image_index: 1,
+              track_info: stickerTrack(0.3, 0.4),
+              tag_interaction: { title: '第二张贴字', custom_tag: { name: '第二张贴字' } }
+            }
+          ]
+        }
+      })
+    )
+    runtime.processImageUrl.mockImplementation(async (url: string) => url)
+    const { event, sendForwardMsg } = createEvent()
+    const data: DouyinIdData = { type: 'one_work', aweme_id: '7712002071218368953' }
+
+    expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
+
+    expect(runtime.render).not.toHaveBeenCalled()
+    expect(sendForwardMsg).toHaveBeenCalledOnce()
+    expect(sendForwardMsg.mock.calls[0]?.[1]).toEqual([[{ type: 'image', file: firstImageUrl }], [{ type: 'image', file: secondImageUrl }]])
+    expect(JSON.stringify(sendForwardMsg.mock.calls[0]?.[1])).not.toContain('图上文字')
+  })
   it('开启日常作品解析后，单作品详情改用 App work 接口', async () => {
     runtime.config.laboratory.douyinApp.dailyWork = true
     const { event } = createEvent()

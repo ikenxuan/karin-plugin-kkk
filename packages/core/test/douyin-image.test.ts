@@ -19,6 +19,8 @@ vi.mock('heic-decode', () => ({ default: runtime.decode }))
 vi.mock('jpeg-js', () => ({ default: { encode: runtime.encode } }))
 
 import {
+  getDouyinImageStickerOverlays,
+  getDouyinStaticImageUrl,
   isHeicDouyinImageUrl,
   pickChromiumImageUrl,
   processDouyinImageUrl,
@@ -141,6 +143,125 @@ describe('抖音静态图片候选筛选', () => {
     }
   ] as const)('$name 跳过 HEIC 并回退到兼容候选', ({ workType, data }) => {
     expect(getWorkCoverUrl(workType as never, data as never)).toBe('https://cdn.example.test/cover.jpg')
+  })
+})
+
+describe('抖音图文静态图候选', () => {
+  it('live 图优先选择第三候选 JPEG，跳过前面的 VVC 容器', () => {
+    const vvc = 'https://cdn.example.test/_offtrans__2160x4034_vvic~tplv-origin.image?sc=image'
+    const jpeg = 'https://cdn.example.test/aweme-images-ds-rs-v1:1440:2690:q80.jpeg?sc=image'
+
+    expect(getDouyinStaticImageUrl({ url_list: [vvc, vvc, jpeg] })).toBe(jpeg)
+  })
+})
+describe('抖音图文贴字映射', () => {
+  const track = (overrides: Record<string, unknown> = {}) =>
+    JSON.stringify([
+      {
+        checked_position: false,
+        end_time: 0,
+        global_h: 0.030428769,
+        global_height: 1446,
+        global_w: 0.16666667,
+        global_width: 720,
+        global_x: 0.71598226,
+        global_y: 0.44358507,
+        h: 0.045844525,
+        r: 0,
+        s: 1,
+        start_time: 0,
+        w: 0.16666667,
+        x: 0.7159,
+        y: 0.415,
+        p: -1,
+        ...overrides
+      }
+    ])
+
+  it('使用从 0 开始的图片索引，并合并图片级贴字', () => {
+    const firstTrack = track()
+    const secondTrack = track({ x: 0.1, y: 0.2 })
+    const workStickers = [
+      { image_index: 0, track_info: firstTrack, tag_interaction: { title: '第一张', custom_tag: { name: '第一张' } } },
+      { image_index: 1, track_info: secondTrack, tag_interaction: { title: '第二张', custom_tag: { name: '第二张' } } }
+    ]
+    const imageStickers = [
+      { image_index: 1, track_info: secondTrack, tag_interaction: { title: '第二张', custom_tag: { name: '第二张' } } }
+    ]
+
+    expect(getDouyinImageStickerOverlays(workStickers as never, undefined, 0)).toEqual([
+      expect.objectContaining({ text: '第一张', x: 0.7159, y: 0.415, width: 0.16666667, height: 0.045844525 })
+    ])
+    expect(getDouyinImageStickerOverlays(workStickers as never, imageStickers as never, 1)).toEqual([
+      expect.objectContaining({ text: '第二张', x: 0.1, y: 0.2 })
+    ])
+  })
+
+  it('标题为空时回退到自定义名称，并过滤无位置、空白和重复贴字', () => {
+    const validTrack = track({ x: 0.2, y: 0.3 })
+    const stickers = [
+      { image_index: 0, track_info: validTrack, tag_interaction: { title: '  第一张  ', custom_tag: { name: '自定义名称' } } },
+      { image_index: 0, track_info: validTrack, tag_interaction: { title: '第一张', custom_tag: { name: '其他名称' } } },
+      { image_index: 0, track_info: validTrack, tag_interaction: { title: ' ', custom_tag: { name: ' 备用名称 ' } } },
+      { image_index: 0, track_info: validTrack, tag_interaction: { title: ' ', custom_tag: { name: ' ' } } },
+      { image_index: 0, track_info: '{invalid', tag_interaction: { title: '无位置', custom_tag: { name: '无位置' } } }
+    ]
+
+    expect(getDouyinImageStickerOverlays(stickers as never, undefined, 0)).toEqual([
+      expect.objectContaining({ text: '第一张' }),
+      expect.objectContaining({ text: '备用名称' })
+    ])
+  })
+
+  it('解析旋转、缩放和 sticker_config 中的可用样式', () => {
+    const stickers = [
+      {
+        image_index: 0,
+        track_info: track({ r: Math.PI / 2, s: 0.8 }),
+        sticker_config: JSON.stringify({
+          style: {
+            color: '#fff7d6',
+            backgroundColor: 'rgba(10, 20, 30, 0.72)',
+            borderRadius: 18,
+            fontWeight: 700,
+            opacity: 0.9
+          }
+        }),
+        tag_interaction: { title: '样式贴字', orientation: 1, custom_tag: { name: '样式贴字' } }
+      }
+    ]
+
+    expect(getDouyinImageStickerOverlays(stickers as never, undefined, 0)).toEqual([
+      expect.objectContaining({
+        text: '样式贴字',
+        rotation: 90,
+        scale: 0.8,
+        orientation: 1,
+        style: expect.objectContaining({
+          color: '#fff7d6',
+          backgroundColor: 'rgba(10, 20, 30, 0.72)',
+          borderRadius: 18,
+          fontWeight: 700,
+          opacity: 0.9
+        })
+      })
+    ])
+  })
+
+  it('支持绝对坐标和 global_* 字段回退，并把越界坐标保留给模板裁切', () => {
+    const stickers = [
+      {
+        image_index: 0,
+        track_info: JSON.stringify([
+          { global_width: 1000, global_height: 2000, global_x: 1200, global_y: -20, global_w: 300, global_h: 100 }
+        ]),
+        tag_interaction: { title: '越界贴字', custom_tag: { name: '越界贴字' } }
+      }
+    ]
+
+    expect(getDouyinImageStickerOverlays(stickers as never, undefined, 0)).toEqual([
+      expect.objectContaining({ text: '越界贴字', x: 1.2, y: -0.01, width: 0.3, height: 0.05 })
+    ])
   })
 })
 

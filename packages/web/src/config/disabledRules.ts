@@ -82,6 +82,23 @@ export const disabledRules: DisabledRule[] = [
     ]
   },
   {
+    path: ['laboratory', 'douyinApp', 'imageStickerOverlay'],
+    rules: [
+      {
+        condition: (cfg) => !getValue<string>(cfg, ['laboratory', 'douyinApp', 'signUrl'], '').trim(),
+        message: '请先填写「URL签名地址」'
+      },
+      {
+        condition: (cfg) => !getValue<boolean>(cfg, ['douyin', 'switch'], false),
+        message: '请先开启抖音「解析开关」'
+      },
+      {
+        condition: (cfg) => !getValue<boolean>(cfg, ['laboratory', 'douyinApp', 'dailyWork'], false),
+        message: '请先开启「日常作品解析」'
+      }
+    ]
+  },
+  {
     path: ['laboratory', 'douyinApp', 'appComments'],
     rules: [
       {

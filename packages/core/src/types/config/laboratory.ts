@@ -10,5 +10,7 @@ export interface laboratoryConfig {
     dailyWork: boolean
     /** 是否使用 App 评论接口解析作品评论。 */
     appComments: boolean
+    /** 是否将 App 图片贴字按接口位置与样式渲染到图片上 */
+    imageStickerOverlay: boolean
   }
 }
