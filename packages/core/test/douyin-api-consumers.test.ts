@@ -75,7 +75,8 @@ const runtime = vi.hoisted(() => {
     processors: { post: vi.fn(), favorite: vi.fn(), recommend: vi.fn() },
     db: { syncConfigSubscriptions: vi.fn(), getGroupSubscriptions: vi.fn(), shouldFilter: vi.fn(), addAwemeCache: vi.fn() },
     cleanOldDynamicCache: vi.fn(),
-    sendCommentImages: vi.fn()
+    sendCommentImages: vi.fn(),
+    selectionTimeout: vi.fn()
   }
 })
 
@@ -131,7 +132,12 @@ vi.mock('node-karin', () => ({
   mkdirSync: vi.fn()
 }))
 vi.mock('@/module/utils/common/EmojiReaction', () => ({ createEmojiReactionFlow: vi.fn(), settleEmojiReaction: vi.fn() }))
-vi.mock('@/module/utils/common/EpisodeSelection', () => ({ EPISODE_SELECTION_PAGE_SIZE: 8, EPISODE_SELECTION_TTL_SECONDS: 110 }))
+vi.mock('@/module/utils/common/EpisodeSelection', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/module/utils/common/EpisodeSelection')>()),
+  EPISODE_SELECTION_PAGE_SIZE: 8,
+  EPISODE_SELECTION_TTL_SECONDS: 110,
+  notifyEpisodeSelectionTimeout: runtime.selectionTimeout
+}))
 vi.mock('@/platform/douyin/content/comments', () => ({
   douyinComments: runtime.parseComments,
   sendDouyinCommentImages: runtime.sendCommentImages
@@ -236,6 +242,7 @@ const createEvent = () => {
     groupId: 'group-1',
     contact: { scene: 'group', peer: 'group-1' },
     bot: {
+      adapter: { protocol: 'onebot' },
       account: { selfId: 'bot-1', name: '测试机器人' },
       getGroupInfo: async () => ({ groupId: 'group-1', groupName: '测试群', avatar: 'https://example.test/group.png' }),
       sendForwardMsg
@@ -835,6 +842,41 @@ describe('抖音主解析消费者的 v7 Web API', () => {
 
     await expect(new DouYin(event, data).DouyinHandler(data)).rejects.toThrow('获取合集作品列表失败')
     expect(runtime.web.mixWorks).toHaveBeenCalledWith({ mix_id: 'mix-1', number: 200 })
+  })
+
+  it('抖音文字选集超时后引用最新合集消息并触发提醒', async () => {
+    runtime.web.mixWorks.mockResolvedValue(
+      success('douyin.mixAweme', {
+        aweme_list: [
+          {
+            aweme_id: 'aweme-1',
+            mix_info: {
+              mix_name: '测试合集',
+              cover_url: { url_list: [] },
+              statis: { total_episode: 1, updated_to_episode: 1, current_episode: 1 }
+            },
+            author: {
+              nickname: '作者',
+              avatar_thumb: { url_list: [] },
+              unique_id: '',
+              short_id: '1',
+              follower_count: 0,
+              custom_verify: '',
+              enterprise_verify_reason: ''
+            },
+            desc: '第一集',
+            video: { duration: 1000, cover: { url_list: [] }, origin_cover: { url_list: [] } },
+            statistics: { play_count: 0, digg_count: 0, collect_count: 0 }
+          }
+        ]
+      })
+    )
+    const { event } = createEvent()
+    const data: DouyinIdData = { type: 'mix_work', mix_id: 'mix-1' }
+
+    expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
+
+    expect(runtime.selectionTimeout).toHaveBeenCalledWith(event, 'message-1')
   })
 
   it('使用 music 获取音乐，无详情时仍给出原有提示', async () => {
