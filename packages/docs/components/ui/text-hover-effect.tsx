@@ -37,7 +37,7 @@ export const TextHoverEffect = ({ text, duration }: { text: string; duration?: n
     return () => window.removeEventListener('mousemove', handleMouseMove)
   }, [updateMaskPosition])
 
-  const handleTouchMove = (e: React.TouchEvent) => {
+  const handleTouchMove = (e: React.TouchEvent<SVGSVGElement>) => {
     const touch = e.touches[0]
     updateMaskPosition(touch.clientX, touch.clientY)
   }
