@@ -6,11 +6,13 @@ vi.mock('@/module/utils/runtime/logger', () => ({ logger: { debug: vi.fn(), warn
 vi.mock('node-karin', () => ({
   segment: {
     text: (text: string) => ({ type: 'text', text }),
+    reply: (messageId: string) => ({ type: 'reply', messageId }),
     keyboard: (rows: unknown) => ({ type: 'keyboard', rows })
   }
 }))
 
 import {
+  EPISODE_SELECTION_TTL_SECONDS,
   buildEpisodeSelectionReply,
   canRecallEpisodeMessage,
   canRecallEpisodeSelectionMessage,
@@ -34,6 +36,7 @@ import {
   parseEpisodeNumber,
   parseEpisodePosterPageAction,
   parseEpisodeSelectionAction,
+  notifyEpisodeSelectionTimeout,
   resolveEpisodeTarget,
   touchEpisodeSelection
 } from '@/module/utils/common/EpisodeSelection'
@@ -61,6 +64,7 @@ const createSession = (
     posterPage: options.posterPage,
     renderPoster: options.renderPoster,
     forceBurnDanmaku: false,
+    onTimeout: () => undefined,
     episodes: Array.from({ length: episodeCount }, (_, index) => {
       const episode = options.reverse ? episodeCount - index : index + 1
       return {
@@ -122,6 +126,69 @@ describe('EpisodeSelection 会话', () => {
     expect(getEpisodeSelection(session.token, 'bot:group:1')).not.toBeNull()
     vi.advanceTimersByTime(60_000)
     expect(getEpisodeSelection(session.token, 'bot:group:1')).toBeNull()
+  })
+
+  it('选集上下文超时后通知时使用最近一条选集消息', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'))
+    const onTimeout = vi.fn()
+    const session = createEpisodeSelection('bot:group:1', {
+      title: '测试合集',
+      platform: 'douyin',
+      scene: 'group',
+      ownerId: 'user-1',
+      poster: [],
+      episodes: [],
+      onTimeout
+    } as never)
+    setEpisodeSelectionMessage(session, 'initial-message')
+
+    vi.advanceTimersByTime(60_000)
+    setEpisodeSelectionMessage(session, 'latest-message')
+    expect(touchEpisodeSelection(session.token, session.scope)).toBe(true)
+
+    vi.advanceTimersByTime(EPISODE_SELECTION_TTL_SECONDS * 1000 - 1)
+    expect(onTimeout).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+
+    expect(onTimeout).toHaveBeenCalledOnce()
+    expect(onTimeout).toHaveBeenCalledWith(expect.objectContaining({ currentMessageId: 'latest-message' }))
+    expect(getEpisodeSelection(session.token, session.scope)).toBeNull()
+  })
+
+  it('选集提前结束时取消超时通知', () => {
+    vi.useFakeTimers()
+    const onTimeout = vi.fn()
+    const session = createEpisodeSelection('bot:group:1', {
+      title: '测试合集',
+      platform: 'douyin',
+      scene: 'group',
+      ownerId: 'user-1',
+      poster: [],
+      episodes: [],
+      onTimeout
+    } as never)
+
+    expect(endEpisodeSelection(session.token, session.scope)).toBe(true)
+    vi.advanceTimersByTime(EPISODE_SELECTION_TTL_SECONDS * 1000)
+
+    expect(onTimeout).not.toHaveBeenCalled()
+  })
+})
+
+describe('EpisodeSelection 超时提醒', () => {
+  it('引用最新选集消息并重新 @ 发起人', async () => {
+    const reply = vi.fn()
+
+    await notifyEpisodeSelectionTimeout({ reply } as never, 'latest-message')
+
+    expect(reply).toHaveBeenCalledWith(
+      [
+        { type: 'reply', messageId: 'latest-message' },
+        { type: 'text', text: '本次选集已超时，请重新发送原链接' }
+      ],
+      { at: true }
+    )
   })
 })
 

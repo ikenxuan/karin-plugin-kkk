@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { segment, type ElementTypes, type KarinButton, type Message } from 'node-karin'
 
 import { Common } from '@/module/utils/common/Common'
+import { logger } from '@/module/utils/runtime/logger'
 
 /** 选集会话有效期，单位秒 */
 export const EPISODE_SELECTION_TTL_SECONDS = 120
@@ -58,6 +59,8 @@ export interface CreateEpisodeSelectionOptions {
   renderPoster?: (page: number) => Promise<ElementTypes[]>
   episodes: EpisodeSelectionEpisode[]
   forceBurnDanmaku?: boolean
+  /** 会话超时后的提醒，回调接收已更新到最新一页的会话 */
+  onTimeout: (session: EpisodeSelectionSession) => unknown
 }
 
 export interface EpisodeSelectionSession {
@@ -83,6 +86,9 @@ export interface EpisodeSelectionSession {
   currentMessageId: string
   /** 当前选集消息发送时间 */
   currentMessageSentAt: number
+  /** 会话超时后的提醒回调 */
+  onTimeout: (session: EpisodeSelectionSession) => unknown
+  expirationTimer?: ReturnType<typeof setTimeout>
 }
 
 export interface EpisodeSelectionPage {
@@ -179,10 +185,40 @@ export const consumeBilibiliEpisodeAutoSelect = (event: Message): boolean => {
   return bilibiliAutoSelectEvents.delete(event)
 }
 
+const clearEpisodeSelectionTimer = (session: EpisodeSelectionSession): void => {
+  if (session.expirationTimer) clearTimeout(session.expirationTimer)
+  session.expirationTimer = undefined
+}
+
+const removeEpisodeSelection = (session: EpisodeSelectionSession): boolean => {
+  clearEpisodeSelectionTimer(session)
+  return sessions.delete(session.token)
+}
+
+const scheduleEpisodeSelectionTimeout = (session: EpisodeSelectionSession): void => {
+  clearEpisodeSelectionTimer(session)
+  session.expirationTimer = setTimeout(() => expireEpisodeSelection(session.token), Math.max(0, session.expiresAt - Date.now()))
+  session.expirationTimer.unref?.()
+}
+
+const expireEpisodeSelection = (token: string): void => {
+  const session = sessions.get(token)
+  if (!session) return
+  if (session.expiresAt > Date.now()) {
+    scheduleEpisodeSelectionTimeout(session)
+    return
+  }
+
+  removeEpisodeSelection(session)
+  void Promise.resolve(session.onTimeout(session)).catch((error) => {
+    logger.debug('[选集] 超时提醒发送失败:', error)
+  })
+}
+
 const cleanupExpiredSessions = (): void => {
   const now = Date.now()
   for (const [token, session] of sessions) {
-    if (session.expiresAt <= now) sessions.delete(token)
+    if (session.expiresAt <= now) expireEpisodeSelection(token)
   }
 }
 
@@ -202,8 +238,8 @@ const createToken = (): string => {
 export const createEpisodeSelection = (scope: string, options: CreateEpisodeSelectionOptions): EpisodeSelectionSession => {
   cleanupExpiredSessions()
   if (sessions.size >= MAX_SESSIONS) {
-    const oldest = sessions.keys().next().value
-    if (oldest) sessions.delete(oldest)
+    const oldest = sessions.values().next().value
+    if (oldest) removeEpisodeSelection(oldest)
   }
 
   const session: EpisodeSelectionSession = {
@@ -221,9 +257,11 @@ export const createEpisodeSelection = (scope: string, options: CreateEpisodeSele
     forceBurnDanmaku: options.forceBurnDanmaku ?? false,
     expiresAt: Date.now() + EPISODE_SELECTION_TTL_SECONDS * 1000,
     currentMessageId: '',
-    currentMessageSentAt: 0
+    currentMessageSentAt: 0,
+    onTimeout: options.onTimeout
   }
   sessions.set(session.token, session)
+  scheduleEpisodeSelectionTimeout(session)
   return session
 }
 
@@ -231,7 +269,7 @@ export const createEpisodeSelection = (scope: string, options: CreateEpisodeSele
 export const endEpisodeSelection = (token: string, scope: string): boolean => {
   const session = sessions.get(token)
   if (!session || session.scope !== scope) return false
-  return sessions.delete(token)
+  return removeEpisodeSelection(session)
 }
 
 /** 读取有效会话；token 不存在、scope 不匹配或已过期时返回 null。 */
@@ -240,7 +278,7 @@ export const getEpisodeSelection = (token: string, scope: string): EpisodeSelect
   if (!session) return null
   if (session.scope !== scope) return null
   if (session.expiresAt <= Date.now()) {
-    sessions.delete(token)
+    expireEpisodeSelection(token)
     return null
   }
   return session
@@ -259,7 +297,14 @@ export const touchEpisodeSelection = (token: string, scope: string): boolean => 
   const session = getEpisodeSelection(token, scope)
   if (!session) return false
   session.expiresAt = Date.now() + EPISODE_SELECTION_TTL_SECONDS * 1000
+  scheduleEpisodeSelectionTimeout(session)
   return true
+}
+
+/** 超时后引用当前最新选集海报并重新 @ 发起人。 */
+export const notifyEpisodeSelectionTimeout = async (event: Pick<Message, 'reply'>, messageId: string): Promise<void> => {
+  const reply = [...(messageId ? [segment.reply(messageId)] : []), segment.text('本次选集已超时，请重新发送原链接')]
+  await event.reply(reply, { at: true })
 }
 
 /** 记录当前选集消息，供下一次翻页撤回。 */

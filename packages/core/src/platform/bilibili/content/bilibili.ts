@@ -36,6 +36,7 @@ import {
   markParseStatSkipped,
   parseEpisodeNumber,
   parseEpisodePosterPageAction,
+  notifyEpisodeSelectionTimeout,
   setEpisodeSelectionMessage
 } from '@/module/utils/common/EpisodeSelection'
 import { Config } from '@/module/utils/config/Config'
@@ -414,6 +415,7 @@ export class Bilibili extends Base {
             poster,
             posterPage: initialPage,
             renderPoster,
+            onTimeout: (expiredSession) => notifyEpisodeSelectionTimeout(this.e, expiredSession.currentMessageId),
             episodes: episodeTargets,
             forceBurnDanmaku: this.forceBurnDanmaku
           })
@@ -468,8 +470,11 @@ export class Bilibili extends Base {
               }
 
               // karin.ctx 按联系人 + 用户 ID 绑定监听，只有发起人的回复会唤醒
-              const context = await karin.ctx(this.e, { reply: true, throwOnTimeout: false, time: EPISODE_SELECTION_TTL_SECONDS })
-              if (!context) return true
+              const context = await karin.ctx(this.e, { throwOnTimeout: false, time: EPISODE_SELECTION_TTL_SECONDS })
+              if (!context) {
+                await notifyEpisodeSelectionTimeout(this.e, posterMessageId)
+                return true
+              }
 
               // 用户发了新链接/新命令：结束本轮选集，交给对应处理器，避免两个等待上下文抢同一条消息
               const replyText = context.msg.trim()

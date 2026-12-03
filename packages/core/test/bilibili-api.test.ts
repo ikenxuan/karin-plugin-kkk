@@ -320,6 +320,59 @@ describe('B站解析仅消费 v7 业务 API', () => {
     expect(event.reply).toHaveBeenCalledWith('未获取到可解析的剧集，请稍后重试')
   })
 
+  it('B站文字选集超时后引用最新番剧海报并 @ 触发者', async () => {
+    runtime.api.bangumi.mockResolvedValue({
+      success: true,
+      data: {
+        code: 0,
+        result: {
+          episodes: [
+            {
+              ep_id: 'ep1',
+              bvid: video.bvid,
+              cover: 'https://example.com/episode.jpg',
+              short_link: 'https://b23.tv/ep1',
+              long_title: '第一集',
+              pub_time: 0,
+              badge: '',
+              badge_info: { bg_color: '', bg_color_night: '', text: '' }
+            }
+          ],
+          cover: 'https://example.com/cover.jpg',
+          actors: '演员',
+          evaluate: '简介',
+          link: 'https://www.bilibili.com/bangumi/play/ss7',
+          new_ep: { desc: '更新至第1集', id: 1, is_new: 0, title: '1' },
+          title: '测试番剧',
+          styles: ['动画'],
+          season_id: 7,
+          subtitle: '',
+          staff: '制作',
+          rights: { copyright: 'bilibili' },
+          stat: {}
+        }
+      }
+    })
+    const event = makeEvent()
+
+    expect(
+      await new Bilibili(event, { type: 'bangumi_video_info' }).BilibiliHandler({
+        type: 'bangumi_video_info',
+        isEpid: false,
+        realid: 'ss7'
+      })
+    ).toBe(true)
+
+    expect(event.reply).toHaveBeenNthCalledWith(
+      2,
+      [
+        { type: 'reply', id: 'reply' },
+        { type: 'text', text: '本次选集已超时，请重新发送原链接' }
+      ],
+      { at: true }
+    )
+  })
+
   // 迁移覆盖时发现的存量 bug：未知原动态类型的日志少读一层 data，会中断转发解析。
   it('未知原动态类型仍能渲染并发送转发动态', async () => {
     runtime.api.dynamic.mockResolvedValue(success({ item: { ...dynamic(DynamicType.FORWARD), orig: { type: 'DYNAMIC_TYPE_UNKNOWN' } } }))
