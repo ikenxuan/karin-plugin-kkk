@@ -12,31 +12,15 @@ import { DefaultLayout } from '../../../components/DefaultLayout'
 import { GlowImage } from '../../../components/GlowImage'
 import { QRCodeWithAvatar } from '../../../components/QRCodeWithAvatar'
 import type { PosterProps } from '../../../types/ctx'
-import { DouyinCommentIcon, DouyinFavoriteIcon, DouyinLikeIcon, DouyinShareIcon } from '../../components/Icons'
+import { DouyinCommentIcon, DouyinFavoriteIcon, DouyinLikeIcon, DouyinLivePhotoIcon, DouyinShareIcon } from '../../components/Icons'
 import type { DouyinImageWorkData } from './types'
 
 /** 单张媒体的类型，从总数据类型里逐步取，不再单独导出。 */
 type ImageMediaType = DouyinImageWorkData['image_list']['images'][number]['media_type']
 
-const LivePhotoIcon: React.FC<{ size?: number; className?: string; weight?: 'fill' }> = ({ size = 28, className }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 100 100"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    aria-hidden="true"
-  >
-    <circle cx="50" cy="50" r="37" stroke="currentColor" strokeWidth="6" strokeDasharray="2 9" strokeLinecap="round" />
-    <circle cx="50" cy="50" r="25" stroke="currentColor" strokeWidth="6" />
-    <circle cx="50" cy="50" r="10" fill="currentColor" />
-  </svg>
-)
-
 const imageMediaTypeMeta = {
   static: { label: '图片', icon: ImageIcon },
-  live: { label: '实况', icon: LivePhotoIcon },
+  live: { label: '实况', icon: DouyinLivePhotoIcon },
   clip: { label: '短片', icon: VideoCameraIcon }
 } satisfies Record<
   ImageMediaType,
@@ -221,7 +205,7 @@ const DouyinImageCover: React.FC<PosterProps<DouyinImageWorkData>> = ({ data }) 
       />
 
       <div className="absolute left-24 top-12 z-30 flex items-center gap-4 text-foreground/85">
-        <MediaIcon size={72} weight="fill" />
+        <MediaIcon size={72} weight="fill" aria-hidden="true" />
         <span className="text-[34px] font-semibold select-text">{mediaMeta.label}</span>
       </div>
 

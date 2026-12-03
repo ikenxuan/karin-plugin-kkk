@@ -198,6 +198,31 @@ describe('抖音 App 评论消费者', () => {
     expect(runtime.commentReplies).not.toHaveBeenCalled()
   })
 
+  it('将 Live Photo 特征按处理后的图片顺序传递给一级评论和回复', async () => {
+    const imageUrl = 'https://example.test/plain.jpg'
+    const liveImageUrl = 'https://example.test/live.jpg'
+    const liveVideoUrl = 'https://example.test/live.mp4'
+    const livePhotoImage = { origin_url: { url_list: [liveImageUrl] }, live_video: { url_list: [liveVideoUrl] } }
+    runtime.appCommentReplies.mockResolvedValue(
+      success('douyin.appCommentReplies', {
+        comments: [comment('app-reply-live', '回复带实况图', { image_list: [livePhotoImage] })]
+      })
+    )
+    const data = {
+      comments: [
+        comment('app-comment-live', '混合图片评论', {
+          image_list: [{ origin_url: { url_list: [imageUrl] } }, livePhotoImage]
+        })
+      ]
+    } as unknown as DouyinAppCommentsResponse
+
+    const result = await douyinComments(data, [], { app: true })
+
+    expect(result.CommentsData[0].commentimages).toEqual([imageUrl, liveImageUrl])
+    expect(result.CommentsData[0].commentImageLivePhotos).toEqual([false, true])
+    expect(result.CommentsData[0].replyComment[0].image_list).toEqual([liveImageUrl])
+    expect(result.CommentsData[0].replyComment[0].imageLivePhotos).toEqual([true])
+  })
   it('过滤 App 评论用户头像的 HEIC 候选，但保留用户发送的 HEIC 评论图片', async () => {
     const heicAvatar = 'https://cdn.example.test/avatar.heic'
     const pngAvatar = 'https://cdn.example.test/avatar.png'
@@ -245,5 +270,7 @@ describe('抖音 App 评论消费者', () => {
     expect(result.CommentsData[0].replyComment[0].userimageurl).toBe(pngAvatar)
     expect(result.CommentsData[0].commentimages).toEqual([heicCommentImage])
     expect(result.image_media).toEqual([{ imageUrl: heicCommentImage }])
+    expect(result.CommentsData[0]).not.toHaveProperty('commentImageLivePhotos')
+    expect(result.CommentsData[0].replyComment[0]).not.toHaveProperty('imageLivePhotos')
   })
 })

@@ -84,7 +84,7 @@
     "@karinjs/plugin-basic": "1.4.14",
     "@karinjs/plugin-ffmpeg": "^0.2.0",
     "@karinjs/plugin-shotium": "^0.3.8",
-    "@karinjs/template-react": "^0.2.0",
+    "@karinjs/template-react": "^0.2.1",
     "@kkk/richtext": "workspace:*",
     "@outpacelabs/avatars": "^0.6.0",
     "@phosphor-icons/react": "^2.1.10",
@@ -130,5 +130,5 @@
     "web": "./lib/web.config.js",
     "ts-web": "./src/web.config.ts"
   },
-  "timestamp": "2026-12-02T16:36:56.108Z"
+  "timestamp": "2026-12-03T02:14:28.609Z"
 }

@@ -60,6 +60,8 @@ export interface DouyinCommentData {
     commentimage?: string
     /** 单条评论的多图内容 */
     commentimages?: string[]
+    /** 与评论图片顺序一致的 Live Photo 标记；无实况图时省略 */
+    commentImageLivePhotos?: boolean[]
     /** 贴纸 */
     sticker?: string
     /** 创建时间戳（秒） */

@@ -24,6 +24,8 @@ export interface DouyinSubComment {
   label_text: string
   /** 评论图片 */
   image_list: string[] | null
+  /** 与评论图片顺序一致的 Live Photo 标记；无实况图时省略 */
+  imageLivePhotos?: boolean[]
   /** 评论ID */
   cid: string
   /** 回复的评论ID */
