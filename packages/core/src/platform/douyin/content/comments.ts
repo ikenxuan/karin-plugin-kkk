@@ -297,6 +297,22 @@ const processCommentImage = async (imageUrl: string | null): Promise<string | nu
   return await processDouyinImageUrl(imageUrl)
 }
 
+type ProcessedDouyinCommentImage = {
+  imageUrl: string
+  liveVideoUrl?: string
+  isLivePhoto: boolean
+}
+
+const processCommentImageMedia = async (media: DouyinCommentImageMedia[]): Promise<ProcessedDouyinCommentImage[]> => {
+  const processed = await Promise.all(
+    media.map(async ({ imageUrl, liveVideoUrl }) => ({ imageUrl: await processCommentImage(imageUrl), liveVideoUrl }))
+  )
+
+  return processed.flatMap(({ imageUrl, liveVideoUrl }) =>
+    imageUrl ? [{ imageUrl, liveVideoUrl, isLivePhoto: Boolean(liveVideoUrl) }] : []
+  )
+}
+
 const downloadCommentImage = async (url: string, filepath: string, title: string): Promise<string> => {
   const dataUrl = /^data:image\/(?:jpeg|jpg);base64,(.+)$/i.exec(url)
   if (dataUrl) {
@@ -409,14 +425,16 @@ export const douyinComments = async (
     const searchTokens = extractSearchTokens(textExtra, text)
     const richText = await buildDouyinRichText(text, emojidata, userintextlongid, searchTokens)
 
-    // 逐张处理图片，保留每个 App 评论关联的 Live Photo 视频源。
-    const processedCommentImages = await Promise.all(commentImageMedia.map(({ imageUrl }) => processCommentImage(imageUrl)))
-    const processedImageUrls = processedCommentImages.filter((url): url is string => Boolean(url))
+    // 逐张处理图片，并保持 Live Photo 标记与成功处理的图片顺序一致。
+    const processedCommentImageMedia = await processCommentImageMedia(commentImageMedia)
+    const processedImageUrls = processedCommentImageMedia.map(({ imageUrl }) => imageUrl)
+    const commentImageLivePhotos = processedCommentImageMedia.some(({ isLivePhoto }) => isLivePhoto)
+      ? processedCommentImageMedia.map(({ isLivePhoto }) => isLivePhoto)
+      : undefined
     const processedImageUrl = processedImageUrls[0] ?? null
 
     // 收集评论图片
-    for (const [index, imageUrl] of processedImageUrls.entries()) {
-      const liveVideoUrl = commentImageMedia[index]?.liveVideoUrl
+    for (const { imageUrl, liveVideoUrl } of processedCommentImageMedia) {
       imageMedia.push({ imageUrl, ...(liveVideoUrl ? { liveVideoUrl } : {}) })
       imageUrls.push(
         imageUrl.startsWith('data:image/jpeg;base64,') ? `base64://${imageUrl.replace('data:image/jpeg;base64,', '')}` : imageUrl
@@ -448,11 +466,14 @@ export const douyinComments = async (
         const replyStickerUrl = getStickerUrl(replyItem.sticker)
 
         let replyImageList: string[] | null = null
+        let replyImageLivePhotos: boolean[] | undefined
         if (replyImageMedia.length > 0) {
-          const processedReplyImages = await Promise.all(replyImageMedia.map(({ imageUrl }) => processCommentImage(imageUrl)))
-          replyImageList = processedReplyImages.filter((url): url is string => Boolean(url))
-          for (const [index, imageUrl] of replyImageList.entries()) {
-            const liveVideoUrl = replyImageMedia[index]?.liveVideoUrl
+          const processedReplyImageMedia = await processCommentImageMedia(replyImageMedia)
+          replyImageList = processedReplyImageMedia.map(({ imageUrl }) => imageUrl)
+          if (processedReplyImageMedia.some(({ isLivePhoto }) => isLivePhoto)) {
+            replyImageLivePhotos = processedReplyImageMedia.map(({ isLivePhoto }) => isLivePhoto)
+          }
+          for (const { imageUrl, liveVideoUrl } of processedReplyImageMedia) {
             imageMedia.push({ imageUrl, ...(liveVideoUrl ? { liveVideoUrl } : {}) })
             imageUrls.push(
               imageUrl.startsWith('data:image/jpeg;base64,') ? `base64://${imageUrl.replace('data:image/jpeg;base64,', '')}` : imageUrl
@@ -474,6 +495,7 @@ export const douyinComments = async (
           text_extra: replyItem.text_extra,
           label_text: replyItem.label_text,
           image_list: replyImageList,
+          ...(replyImageLivePhotos ? { imageLivePhotos: replyImageLivePhotos } : {}),
           cid: replyItem.cid,
           reply_to_reply_id: replyItem.reply_to_reply_id,
           reply_to_username: replyItem.reply_to_username
@@ -494,6 +516,7 @@ export const douyinComments = async (
       create_time: comment.create_time,
       commentimage: processedImageUrl ?? undefined,
       commentimages: processedImageUrls.length > 0 ? processedImageUrls : undefined,
+      ...(commentImageLivePhotos ? { commentImageLivePhotos } : {}),
       label_type,
       sticker: sticker ?? undefined,
       status_label: status_label ?? undefined,
