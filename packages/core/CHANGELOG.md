@@ -2,6 +2,13 @@
 
 # Changelog
 
+## [2.46.0-beta.5](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0-beta.4...v2.46.0-beta.5) (2026-12-03)
+
+
+### 💄 UI 优化
+
+* **douyin:** 给评论中的图片加上live photo icon ([199c6df](https://github.com/ikenxuan/karin-plugin-kkk/commit/199c6df311984d78f492481ed6fae25cdd30f6fe))
+
 ## [2.46.0-beta.4](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0-beta.3...v2.46.0-beta.4) (2026-12-03)
 
 
