@@ -269,7 +269,7 @@ export const UpdateHelp: React.FC<PosterProps<UpdateHelpData>> = React.memo((pro
                           className="whitespace-nowrap font-mono text-[46px] font-bold leading-none"
                           style={{ color: status.active ? palette.ink : palette.faint }}
                         >
-                         SHA: {channel.version}
+                          SHA: {channel.version}
                         </span>
                       </div>
                     </div>
@@ -354,8 +354,8 @@ export const UpdateHelp: React.FC<PosterProps<UpdateHelpData>> = React.memo((pro
           <div className="mt-12 flex flex-col gap-10">
             {[
               { command: '#kkk更新', desc: '更新到最新正式版' },
-              { command: '#kkk更新rc', desc: '更新到预览渠道最新版' },
-              { command: '#kkk更新beta', desc: '更新到测试渠道最新版' },
+              { command: '#kkk更新rc', desc: '更新到临近正式版的候选版本' },
+              { command: '#kkk更新beta', desc: '更新到开发中的测试版本' },
               { command: '#kkk更新<版本号>', desc: '更新到指定 stable 版本，例如 #kkk更新2.45.0' }
             ].map((item) => (
               <div key={item.command} className="grid grid-cols-[24rem_1fr] items-baseline gap-8">

@@ -5,7 +5,8 @@ import { getValue } from '../utils'
 import type { ConfigPageProps } from './pageTypes'
 
 const AppConfigPage = ({ config, renderers }: ConfigPageProps) => {
-  const { renderCheckboxGroup, renderPageHeader, renderSelectField, renderSlider, renderSubSection, renderSwitch, renderTextField } = renderers
+  const { renderCheckboxGroup, renderPageHeader, renderSelectField, renderSlider, renderSubSection, renderSwitch, renderTextField } =
+    renderers
   const appLivePhotoMode = getValue<string>(config, ['app', 'livePhotoMode'], 'video_and_livephoto')
 
   return (
@@ -120,9 +121,9 @@ const AppConfigPage = ({ config, renderers }: ConfigPageProps) => {
             '更新推送渠道',
             '接收哪些渠道的版本更新推送；金丝雀构建经 pkg.pr.new 分发，不提供推送。',
             [
-              { label: '正式版', value: 'stable' },
-              { label: '预览版', value: 'rc' },
-              { label: '测试版', value: 'beta' }
+              { label: '正式版', value: 'stable', description: '稳定发布的正式版本' },
+              { label: '预览版', value: 'rc', description: '正式发布前的候选版本，通常已接近正式版' },
+              { label: '测试版', value: 'beta', description: '开发中的测试版本，功能仍可能调整' }
             ]
           )}
         </>

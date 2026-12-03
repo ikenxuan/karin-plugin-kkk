@@ -123,7 +123,7 @@ const HELP_MENU_CONFIG: RoleMenuGroup[] = [
       },
       {
         title: '#kkk更新帮助',
-        description: '查看更新渠道面板：各渠道可用版本与更新用法一览',
+        description: '查看各渠道版本与更新用法：beta 为开发测试版，rc 为临近正式版的候选版本',
         icon: 'ph:rocket-launch-fill',
         roles: ['master']
       },
