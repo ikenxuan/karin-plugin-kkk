@@ -194,9 +194,25 @@ const asAwemeId = (value: unknown): string | undefined => {
   return id && /^\d{15,20}$/.test(id) ? id : undefined
 }
 
+/** 匿名兑换的业务码 100002 表示该口令无法由此接口处理，可继续尝试签名版接口。 */
+const isUnsupportedShareCarrierError = (error: unknown): error is AmagiError => {
+  if (!(error instanceof AmagiError)) return false
+  const status = error.httpStatus
+  return (
+    error.envelope.meta?.endpoint === 'douyin.appShareCarrierParse' &&
+    error.kind === 'unknown' &&
+    error.amagiCode === 'PLATFORM_ERROR' &&
+    String(error.rawError.platform?.code) === '100002' &&
+    typeof status === 'number' &&
+    status >= 200 &&
+    status < 300
+  )
+}
+
 /** 完整口令先匿名兑换；载体全部未匹配且配置了签名服务时沿用原生接口。 */
-export const resolveDouyinShareCommand = async (command: string, carrier?: string): Promise<string> => {
+export const resolveDouyinShareCommand = async (command: string | undefined, carrier?: string): Promise<string> => {
   if (carrier) {
+    let unsupportedCarrierError: AmagiError | undefined
     for (const carrier_type of [3, 4, 5, 6]) {
       try {
         const result = await douyinAppApi.shareCarrierParse({ code_info: carrier, carrier_type, source_from: '' })
@@ -205,11 +221,18 @@ export const resolveDouyinShareCommand = async (command: string, carrier?: strin
         const id = typeof schema === 'string' ? extractDouyinWorkId(schema) : null
         if (id) return id
       } catch (error) {
-        if (!canFallbackDouyinApi(error)) throw error
+        const unsupportedCarrier = isUnsupportedShareCarrierError(error)
+        if (!canFallbackDouyinApi(error) && !unsupportedCarrier) throw error
+        if (unsupportedCarrier) unsupportedCarrierError = error
       }
     }
-    if (!Config.laboratory?.douyinApp?.signUrl?.trim()) throw new Error('未能从抖音分享口令中获取作品 ID，口令可能已失效或不是作品分享')
+    if (!command) throw new Error('抖音分享规则未能提取签名接口所需的口令正文')
+    if (!Config.laboratory?.douyinApp?.signUrl?.trim()) {
+      if (unsupportedCarrierError) throw unsupportedCarrierError
+      throw new Error('未能从抖音分享口令中获取作品 ID，口令可能已失效或不是作品分享')
+    }
   }
+  if (!command) throw new Error('抖音分享规则未能提取签名接口所需的口令正文')
   const result = await douyinAppApi
     .commandTrans({
       command,

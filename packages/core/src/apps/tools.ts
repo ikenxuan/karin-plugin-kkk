@@ -431,7 +431,7 @@ export const douyinMessageHook = hooks.message(
 
     const startedAt = Date.now()
     try {
-      const awemeId = await resolveDouyinShareCommand(command ?? carrier!, carrier)
+      const awemeId = await resolveDouyinShareCommand(command, carrier)
       const url = `https://www.douyin.com/video/${awemeId}`
       douyinCommandResults.set(e, { url, awemeId, startedAt })
       e.msg = `${e.msg}\n${url}`

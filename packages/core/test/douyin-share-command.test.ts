@@ -109,6 +109,20 @@ const appFailure = (message: string) =>
     error: { kind: 'unavailable', code: 'APP_SIGNER_ERROR', message, retryable: false },
     meta: failureMeta
   })
+const shareCarrierPlatformFailure = (platformCode: number) =>
+  new AmagiError({
+    success: false,
+    message: `平台码 ${platformCode}`,
+    error: {
+      kind: 'unknown',
+      code: 'PLATFORM_ERROR',
+      message: `平台码 ${platformCode}`,
+      retryable: false,
+      platform: { code: platformCode },
+      http: { status: 200 }
+    },
+    meta: { ...failureMeta, endpoint: 'douyin.appShareCarrierParse' }
+  })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -176,6 +190,37 @@ describe('resolveDouyinShareCommand with an APK pattern match', () => {
     await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).resolves.toBe('7712002071218368953')
     expect(douyinAppApi.shareCarrierParse.mock.calls.map(([params]) => params.carrier_type)).toEqual([3, 4, 5, 6])
     expect(getAppCommandTrans).toHaveBeenCalledOnce()
+  })
+
+  it('匿名接口返回平台码 100002 时继续尝试载体类型并回退到签名接口', async () => {
+    Config.laboratory.douyinApp.signUrl = signerUrl
+    douyinAppApi.shareCarrierParse.mockRejectedValue(shareCarrierPlatformFailure(100002))
+    getAppCommandTrans.mockResolvedValue({ success: true, data: { status_code: 0, extra_info: { object_id: '7712002071218368953' } } })
+
+    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).resolves.toBe('7712002071218368953')
+
+    expect(douyinAppApi.shareCarrierParse.mock.calls.map(([params]) => params.carrier_type)).toEqual([3, 4, 5, 6])
+    expect(getAppCommandTrans).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ command: 'eujdFxINxb9' }))
+  })
+
+  it('完整载体未提取到分享码正文时不把载体交给签名接口', async () => {
+    Config.laboratory.douyinApp.signUrl = signerUrl
+    douyinAppApi.shareCarrierParse.mockRejectedValue(shareCarrierPlatformFailure(100002))
+
+    await expect(resolveDouyinShareCommand(undefined as unknown as string, '^^eujdFxINxb9^^')).rejects.toThrow('规则未能提取')
+
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledTimes(4)
+    expect(getAppCommandTrans).not.toHaveBeenCalled()
+  })
+
+  it('匿名接口返回其他平台错误码时不回退到签名接口', async () => {
+    Config.laboratory.douyinApp.signUrl = signerUrl
+    douyinAppApi.shareCarrierParse.mockRejectedValue(shareCarrierPlatformFailure(100003))
+
+    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).rejects.toMatchObject({ code: 100003 })
+
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledOnce()
+    expect(getAppCommandTrans).not.toHaveBeenCalled()
   })
 
   it('匿名接口返回了无法提取作品 ID 的链接时仍使用签名接口回退', async () => {
