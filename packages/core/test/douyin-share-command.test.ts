@@ -6,7 +6,7 @@ const { douyinAppApi, getAppCommandTrans, getAppShareSettings, mkdir, readFile, 
   vi.hoisted(() => {
     const getAppShareSettings = vi.fn()
     const getAppCommandTrans = vi.fn()
-    const douyinAppApi = { shareSettings: getAppShareSettings, commandTrans: getAppCommandTrans }
+    const douyinAppApi = { shareSettings: getAppShareSettings, commandTrans: getAppCommandTrans, shareCarrierParse: vi.fn() }
     let persistedPatterns: string | undefined
     const readFile = vi.fn(async () => {
       if (persistedPatterns === undefined) {
@@ -50,7 +50,10 @@ vi.mock('node:fs/promises', () => ({ default: { mkdir, readFile, writeFile } }))
 vi.mock('node-karin/root', () => ({ karinPathBase: 'C:/karin/base', karinPathTemp: 'C:/karin/temp' }))
 vi.mock('@/root', () => ({ Root: { pluginName: 'karin-plugin-kkk' } }))
 vi.mock('@/module/utils/config/Config', () => ({
-  Config: { amagi: { timeout: 1000, 'User-Agent': 'test-agent', cookies: {}, proxy: { switch: false } } }
+  Config: {
+    amagi: { timeout: 1000, 'User-Agent': 'test-agent', cookies: {}, proxy: { switch: false } },
+    laboratory: { douyinApp: { signUrl: '' } }
+  }
 }))
 vi.mock('@/module/utils/amagi/client', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/module/utils/amagi/client')>()
@@ -62,7 +65,9 @@ vi.mock('@/module/utils/amagi/client', async (importOriginal) => {
 vi.mock('@/module/utils/runtime/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 import { AmagiError } from '@/module/utils/amagi/client'
+import { Config } from '@/module/utils/config/Config'
 import {
+  extractDouyinShareCarrier,
   extractDouyinShareCommand,
   getDouyinShareCommandPatterns,
   initializeDouyinShareCommandPatterns,
@@ -110,6 +115,8 @@ beforeEach(() => {
   resetPersistedPatterns()
   getAppShareSettings.mockReset()
   getAppCommandTrans.mockReset()
+  douyinAppApi.shareCarrierParse.mockReset()
+  Config.laboratory.douyinApp.signUrl = ''
 })
 
 afterEach(() => {
@@ -157,6 +164,51 @@ describe('extractDouyinShareCommand with APK command_patterns', () => {
 })
 
 describe('resolveDouyinShareCommand with an APK pattern match', () => {
+  it('完整载体保留实际匹配的分隔符', () => {
+    expect(extractDouyinShareCarrier('share ^^eujdFxINxb9^^', [tokenPattern])).toBe('^^eujdFxINxb9^^')
+  })
+
+  it('载体未匹配时继续尝试其他类型，全部未匹配才回退已配置的签名接口', async () => {
+    Config.laboratory.douyinApp.signUrl = signerUrl
+    douyinAppApi.shareCarrierParse.mockResolvedValue({ success: true, data: { status_code: 0, data: { schema: '' } } })
+    getAppCommandTrans.mockResolvedValue({ success: true, data: { status_code: 0, extra_info: { object_id: '7712002071218368953' } } })
+
+    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).resolves.toBe('7712002071218368953')
+    expect(douyinAppApi.shareCarrierParse.mock.calls.map(([params]) => params.carrier_type)).toEqual([3, 4, 5, 6])
+    expect(getAppCommandTrans).toHaveBeenCalledOnce()
+  })
+
+  it('匿名接口返回了无法提取作品 ID 的链接时仍使用签名接口回退', async () => {
+    Config.laboratory.douyinApp.signUrl = signerUrl
+    douyinAppApi.shareCarrierParse.mockResolvedValue({
+      success: true,
+      data: { status_code: 0, data: { schema: 'aweme://unsupported/schema' } }
+    })
+    getAppCommandTrans.mockResolvedValue({ success: true, data: { status_code: 0, extra_info: { object_id: '7712002071218368953' } } })
+
+    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).resolves.toBe('7712002071218368953')
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledTimes(4)
+    expect(getAppCommandTrans).toHaveBeenCalledOnce()
+  })
+
+  it('没有签名配置且载体均未匹配时报告失效，不初始化 App 会话', async () => {
+    douyinAppApi.shareCarrierParse.mockRejectedValue(Object.assign(new Error('未匹配'), { amagiCode: 'NOT_FOUND' }))
+
+    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).rejects.toThrow('口令可能已失效')
+    expect(getAppCommandTrans).not.toHaveBeenCalled()
+  })
+
+  it('完整口令优先匿名兑换，不调用签名口令接口', async () => {
+    douyinAppApi.shareCarrierParse.mockResolvedValue({
+      success: true,
+      data: { status_code: 0, data: { schema: 'aweme://aweme/detail/?item_id=7712002071218368953' } }
+    })
+
+    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).resolves.toBe('7712002071218368953')
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledWith({ code_info: '^^eujdFxINxb9^^', carrier_type: 3, source_from: '' })
+    expect(getAppCommandTrans).not.toHaveBeenCalled()
+  })
+
   it('passes only the captured command to the App fetcher', async () => {
     const message = 'share ^^eujdFxINxb9^^'
     const command = extractDouyinShareCommand(message, [tokenPattern])

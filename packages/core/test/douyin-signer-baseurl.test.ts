@@ -49,13 +49,12 @@ describe('抖音签名地址使用 base URL', () => {
     expect(config.laboratory.douyinApp.signUrl).toBe(input)
   })
 
-  it.each(invalidBaseUrls)('WebUI 将 %s 的错误挂到原配置字段', (input) => {
+  it.each(invalidBaseUrls.filter(Boolean))('WebUI 将 %s 的错误挂到原配置字段', (input) => {
     expect(validateConfig(configWithSigner(input))).toHaveProperty('laboratory.douyinApp.signUrl', expect.stringMatching(/base URL/))
   })
 
-  it('功能关闭时仍允许空的签名地址', () => {
+  it('启用免签能力时允许空的签名地址', () => {
     const config = configWithSigner('')
-    config.laboratory.douyinApp.commandParse = false
     expect(validateConfig(config)).not.toHaveProperty('laboratory.douyinApp.signUrl')
   })
 })

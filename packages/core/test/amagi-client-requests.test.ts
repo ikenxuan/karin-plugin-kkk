@@ -4,6 +4,7 @@ const runtime = vi.hoisted(() => ({
   requests: [] as Array<{ url: string; timeout?: number; proxy: unknown; headers: Record<string, unknown>; body?: unknown }>,
   bilibiliCode: 0,
   appEmptyResponse: false,
+  douyinResponse: undefined as ((url: URL) => { data: unknown; status?: number }) | undefined,
   config: {
     amagi: {
       timeout: 12345,
@@ -50,8 +51,10 @@ vi.mock('@ikenxuan/amagi', async (importOriginal) => {
     const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
     runtime.requests.push({ url: config.url!, timeout: config.timeout, proxy: config.proxy, headers: config.headers.toJSON(), body })
     const url = new URL(config.url!)
-    const data =
-      url.hostname === 'signer.test'
+    const override = url.hostname !== 'signer.test' ? runtime.douyinResponse?.(url) : undefined
+    const data = override
+      ? override.data
+      : url.hostname === 'signer.test'
         ? {
             ok: true,
             signObject: {
@@ -66,7 +69,7 @@ vi.mock('@ikenxuan/amagi', async (importOriginal) => {
             ? ''
             : '{"status_code":0,"extra_info":{"object_id":7708975648740093055}}'
           : { code: runtime.bilibiliCode, message: runtime.bilibiliCode === 0 ? '0' : '账号未登录', data: { isLogin: true } }
-    return { status: 200, statusText: 'OK', headers: {}, config, data }
+    return { status: override?.status ?? 200, statusText: 'OK', headers: {}, config, data }
   }
   return {
     ...sdk,
@@ -86,8 +89,22 @@ vi.mock('@/module/utils/amagi/douyinShare', () => ({
   prepareDouyinShareDataFile: () => 'test-only-session.json'
 }))
 vi.mock('@/module/utils/RiskVerify', () => ({ handleRiskChallenge: vi.fn().mockResolvedValue(false) }))
+vi.mock('@/module/utils/common/Common', () => ({ Common: { tempDri: {} } }))
+vi.mock('@/module/utils/common/Base', () => ({ downloadFile: vi.fn() }))
+vi.mock('@/module/utils/media/MotionPhoto', () => ({ buildGoogleMotionPhoto: vi.fn() }))
+vi.mock('@/module/utils/media/ImageHelper', () => ({ processImageUrl: async (url: string) => url, processLocalImageFile: vi.fn() }))
+vi.mock('@/module/utils/Network', () => ({
+  Networks: class {
+    getHeaders = async () => ({ 'content-type': 'image/jpeg' })
+  }
+}))
 
-import { AmagiError, bilibiliApi, douyinAppApi, getAmagiClient } from '@/module/utils/amagi/client'
+import { AmagiBase, AmagiError, bilibiliApi, douyinAppApi, getAmagiClient } from '@/module/utils/amagi/client'
+import { fetchDouyinCommentReplies, fetchDouyinComments } from '@/platform/douyin/content/commentApi'
+import { douyinComments } from '@/platform/douyin/content/comments'
+import { getDouyinImageStickerOverlays } from '@/platform/douyin/content/image'
+import { selectDouyinVideoSource } from '@/platform/douyin/content/videoQuality'
+import { fetchDouyinWork } from '@/platform/douyin/content/work'
 import { resolveDouyinShareCommand } from '@/platform/douyin/share/shareCommand'
 
 describe('默认工厂的真实 SDK 请求回归', () => {
@@ -95,6 +112,7 @@ describe('默认工厂的真实 SDK 请求回归', () => {
     runtime.requests.length = 0
     runtime.bilibiliCode = 0
     runtime.appEmptyResponse = false
+    runtime.douyinResponse = undefined
   })
 
   it('Web 继承插件 Cookie/UA/代理，App 送签和发送均不混入这些浏览器身份', async () => {
@@ -149,5 +167,326 @@ describe('默认工厂的真实 SDK 请求回归', () => {
     const error = await request.axios.get('https://api.bilibili.com/x/web-interface/nav').catch((cause: unknown) => cause)
     expect(error).toMatchObject({ isAxiosError: true, response: { data: { success: false } } })
     expect(error).not.toBeInstanceOf(AmagiError)
+  })
+})
+
+describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
+  const awemeId = '7712002071218368953'
+  const address = {
+    uri: 'video-source',
+    url_list: ['https://media.example.test/video.mp4'],
+    width: 1080,
+    height: 1920,
+    data_size: 1048576,
+    url_key: 'h264_1080p'
+  }
+  const rate = { format: 'mp4', is_bytevc1: 0, video_extra: '{"definition":"1080p"}', play_addr: address }
+  const work = {
+    aweme_id: awemeId,
+    aweme_type: 0,
+    desc: '测试作品',
+    author: { nickname: '作者', sec_uid: 'author-id' },
+    statistics: {},
+    create_time: 1700000000,
+    video: { duration: 1000, bit_rate: [rate], play_addr: address }
+  }
+  const api = () => new AmagiBase().amagi.douyin
+  const platformRequests = () => runtime.requests.filter(({ url }) => new URL(url).hostname !== 'signer.test')
+  const noSigner = () => expect(runtime.requests.every(({ url }) => new URL(url).hostname !== 'signer.test')).toBe(true)
+
+  beforeEach(() => {
+    runtime.requests.length = 0
+    runtime.douyinResponse = undefined
+  })
+
+  it('移动 Web 扩展详情与桌面 Web 完整码率合并后，仍选出相同视频源', async () => {
+    runtime.douyinResponse = (url) => ({
+      data: {
+        status_code: 0,
+        aweme_detail:
+          url.searchParams.get('aid') === '1128'
+            ? { ...work, ip_attribution: '上海', is_story: 1, video: { duration: 1000, play_addr: address } }
+            : work
+      }
+    })
+
+    const result = await fetchDouyinWork(api(), awemeId, { preferMobile: true, appFallback: true })
+    expect(result.data.aweme_detail).toMatchObject({ is_story: 1, ip_location: '上海' })
+    expect(selectDouyinVideoSource(result.data.aweme_detail.video!, '1080p')?.play_addr.url_list).toEqual(address.url_list)
+    expect(platformRequests().map(({ url }) => new URL(url).pathname)).toEqual([
+      '/aweme/v1/web/aweme/detail/',
+      '/aweme/v1/web/aweme/detail/'
+    ])
+    expect(runtime.requests[0].headers['User-Agent']).toContain('Mobile')
+    noSigner()
+  })
+
+  it('桌面 Web 缺少播放地址时保留移动 Web 的可播主地址', async () => {
+    runtime.douyinResponse = (url) => ({
+      data: {
+        status_code: 0,
+        aweme_detail: {
+          ...work,
+          video:
+            url.searchParams.get('aid') === '1128'
+              ? { duration: 1000, play_addr: address }
+              : { duration: 1000, bit_rate: [], play_addr: { uri: '', url_list: [] } }
+        }
+      }
+    })
+
+    const result = await fetchDouyinWork(api(), awemeId, { preferMobile: true, appFallback: true })
+
+    expect(selectDouyinVideoSource(result.data.aweme_detail.video!, '1080p')?.play_addr.url_list).toEqual(address.url_list)
+    expect(platformRequests()).toHaveLength(2)
+    noSigner()
+  })
+
+  it('图集扩展字段保留贴字，slidesinfo 以图片 URI 补齐空的视频对象', async () => {
+    runtime.douyinResponse = (url) => {
+      const images = [{ uri: 'image-1', url_list: ['https://media.example.test/photo.jpg'], clip_type: 5, video: {} }]
+      return {
+        data:
+          url.hostname === 'www.iesdouyin.com'
+            ? { status_code: 0, aweme_details: [{ aweme_id: awemeId, images: [{ ...images[0], video: { play_addr: address } }] }] }
+            : {
+                status_code: 0,
+                aweme_detail: {
+                  ...work,
+                  aweme_type: 68,
+                  images,
+                  interaction_stickers: [
+                    { image_index: 0, track_info: '[{"x":0.1,"y":0.2,"w":0.3,"h":0.1}]', tag_interaction: { title: '贴字' } }
+                  ]
+                }
+              }
+      }
+    }
+
+    const { data } = await fetchDouyinWork(api(), awemeId, { preferMobile: true })
+    expect(data.aweme_detail.images?.[0].video?.play_addr_h264?.uri).toBe(address.uri)
+    expect(getDouyinImageStickerOverlays(data.aweme_detail.interaction_stickers, undefined, 0)[0]?.text).toBe('贴字')
+    expect(platformRequests()).toHaveLength(3)
+    noSigner()
+  })
+
+  it('移动 Web 和 slidesinfo 都缺动态图媒体时才使用 App 作品详情', async () => {
+    runtime.douyinResponse = (url) => {
+      if (url.hostname === 'www.iesdouyin.com') {
+        return {
+          data: { status_code: 0, aweme_details: [{ aweme_id: awemeId, images: [{ uri: 'image-1', clip_type: 5, url_list: [] }] }] }
+        }
+      }
+      if (url.pathname.includes('/web/')) {
+        return {
+          data: {
+            status_code: 0,
+            aweme_detail: {
+              ...work,
+              aweme_type: 68,
+              images: [{ uri: 'image-1', clip_type: 5, url_list: ['https://media.example.test/photo.jpg'], video: {} }]
+            }
+          }
+        }
+      }
+      return { data: { status_code: 0, aweme_detail: { ...work, aweme_type: 68, images: [{ clip_type: 5, url_list: [] }] } } }
+    }
+
+    const { data } = await fetchDouyinWork(api(), awemeId, { preferMobile: true, appFallback: true })
+
+    expect(data.aweme_detail.aweme_type).toBe(68)
+    expect(platformRequests().map(({ url }) => new URL(url).pathname)).toEqual([
+      '/aweme/v1/web/aweme/detail/',
+      '/aweme/v1/web/aweme/detail/',
+      '/web/api/v2/aweme/slidesinfo/',
+      '/aweme/v1/aweme/detail/'
+    ])
+  })
+
+  it('移动 Web 封面和桌面 Web 正文一起交付文章消费', async () => {
+    runtime.douyinResponse = (url) => ({
+      data: {
+        status_code: 0,
+        aweme_detail: {
+          ...work,
+          aweme_type: 163,
+          article_info: {
+            article_title: '文章',
+            article_content: url.searchParams.get('aid') === '1128' ? '{}' : '{"markdown":"完整正文"}',
+            fe_data: JSON.stringify({
+              head_poster_list: { url_list: [url.searchParams.get('aid') === '1128' ? 'mobile-cover' : 'desktop-cover'] }
+            })
+          }
+        }
+      }
+    })
+    const { data } = await fetchDouyinWork(api(), awemeId, { preferMobile: true })
+
+    expect(JSON.parse(data.aweme_detail.article_info!.article_content).markdown).toBe('完整正文')
+    expect(JSON.parse(data.aweme_detail.article_info!.fe_data).head_poster_list.url_list).toEqual(['mobile-cover'])
+    noSigner()
+  })
+
+  it.each([null, { ...work, aweme_id: '7712002071218368954' }])('Web 无目标详情时才调用原生 App，拒绝串用其他作品：%j', async (detail) => {
+    runtime.douyinResponse = (url) => ({ data: { status_code: 0, aweme_detail: url.pathname.includes('/web/') ? detail : work } })
+    const { data } = await fetchDouyinWork(api(), awemeId, { preferMobile: true, appFallback: true })
+
+    expect(data.aweme_detail.aweme_id).toBe(awemeId)
+    expect(platformRequests().at(-1)?.url).toContain('/aweme/v1/aweme/detail/')
+    expect(runtime.requests.some(({ url }) => new URL(url).hostname === 'signer.test')).toBe(true)
+  })
+
+  it('Web 返回作品但没有视频媒体时仍能回退 App', async () => {
+    runtime.douyinResponse = (url) => ({
+      data: {
+        status_code: 0,
+        aweme_detail: url.pathname.includes('/web/') ? { ...work, video: { duration: 1000 } } : work
+      }
+    })
+    const { data } = await fetchDouyinWork(api(), awemeId, { preferMobile: true, appFallback: true })
+
+    expect(selectDouyinVideoSource(data.aweme_detail.video!, '1080p')?.play_addr.url_list).toEqual(address.url_list)
+    expect(platformRequests().at(-1)?.url).toContain('/aweme/v1/aweme/detail/')
+  })
+
+  it('已有 Web Cookie 可免原生签名回退 App 详情', async () => {
+    runtime.douyinResponse = (url) => ({ data: { status_code: 0, aweme_detail: url.pathname.includes('/web/') ? null : work } })
+    const { data } = await fetchDouyinWork(api(), awemeId, { preferMobile: true, webCookieFallback: true, appFallback: true })
+
+    expect(data.aweme_detail.aweme_id).toBe(awemeId)
+    expect(platformRequests().at(-1)?.headers.Cookie).toContain('sessionid=web-test')
+    noSigner()
+  })
+
+  it('未允许 App 回退时保留 Web 不可用异常', async () => {
+    runtime.douyinResponse = () => ({ data: { status_code: 0, aweme_detail: null } })
+
+    await expect(fetchDouyinWork(api(), awemeId, { preferMobile: true })).rejects.toMatchObject({ amagiCode: 'NOT_FOUND' })
+    noSigner()
+    expect(platformRequests()).toHaveLength(2)
+  })
+
+  it('普通 Web 详情明确不可用时才按签名配置回退 App', async () => {
+    runtime.douyinResponse = (url) =>
+      url.pathname.includes('/web/') ? { status: 404, data: {} } : { data: { status_code: 0, aweme_detail: work } }
+
+    const result = await fetchDouyinWork(api(), awemeId, { appFallback: true })
+
+    expect(result.data.aweme_detail.aweme_id).toBe(awemeId)
+    expect(platformRequests().map(({ url }) => new URL(url).pathname)).toEqual(['/aweme/v1/web/aweme/detail/', '/aweme/v1/aweme/detail/'])
+    expect(runtime.requests.some(({ url }) => new URL(url).hostname === 'signer.test')).toBe(true)
+  })
+
+  it.each([403, 429, 500])('HTTP %i 不换 App 接口重试', async (status) => {
+    runtime.douyinResponse = () => ({ status, data: {} })
+
+    await expect(fetchDouyinWork(api(), awemeId, { preferMobile: true, appFallback: true })).rejects.toMatchObject({ httpStatus: status })
+    expect(platformRequests()).toHaveLength(1)
+    noSigner()
+  })
+
+  it('评论 Web 不可用时才回 App，且 App 请求使用独立签名身份', async () => {
+    runtime.douyinResponse = (url) =>
+      url.pathname.includes('/web/comment/')
+        ? { status: 404, data: {} }
+        : { data: { status_code: 0, comments: [], has_more: 0, cursor: 0, total: 0 } }
+
+    const result = await fetchDouyinComments(api(), { aweme_id: awemeId, number: 1 }, true, true)
+
+    expect(result.options.app).toBe(true)
+    expect(platformRequests().map(({ url }) => new URL(url).pathname)).toEqual(['/aweme/v1/web/comment/list/', '/aweme/v2/comment/list/'])
+    expect(runtime.requests.some(({ url }) => new URL(url).hostname === 'signer.test')).toBe(true)
+  })
+
+  it('回复 Web 不可用时按一级评论来源回退 App 回复', async () => {
+    runtime.douyinResponse = (url) =>
+      url.pathname.includes('/web/comment/')
+        ? { status: 404, data: {} }
+        : { data: { status_code: 0, comments: [], has_more: 0, cursor: 0, total: 0 } }
+
+    const result = await fetchDouyinCommentReplies(
+      api(),
+      { aweme_id: awemeId, comment_id: 'comment-1', number: 1 },
+      {
+        app: false,
+        requestMode: 'web-mobile',
+        appFallback: true
+      }
+    )
+
+    expect(result.data.comments).toEqual([])
+    expect(platformRequests().map(({ url }) => new URL(url).pathname)).toEqual([
+      '/aweme/v1/web/comment/list/reply/',
+      '/aweme/v1/comment/list/reply/'
+    ])
+    expect(runtime.requests.some(({ url }) => new URL(url).hostname === 'signer.test')).toBe(true)
+  })
+
+  it('评论移动 Web 风控响应不尝试桌面 Web 或 App', async () => {
+    runtime.douyinResponse = (url) => ({ status: url.pathname.includes('/web/comment/') ? 403 : 200, data: {} })
+
+    await expect(fetchDouyinComments(api(), { aweme_id: awemeId, number: 1 }, true, true)).rejects.toMatchObject({ httpStatus: 403 })
+    expect(platformRequests()).toHaveLength(1)
+    noSigner()
+  })
+
+  it('移动 Web 一级评论、回复到富文本/多图/Live Photo 的消费与 App 一致', async () => {
+    const comment = {
+      cid: '7713522078361010986',
+      aweme_id: awemeId,
+      text: '评论[赞]',
+      user: { nickname: '用户' },
+      digg_count: 3,
+      create_time: 1700000000,
+      text_extra: [],
+      image_list: [
+        { origin_url: { url_list: ['https://media.example.test/image.jpg'] } },
+        {
+          origin_url: { url_list: ['https://media.example.test/live.jpg'] },
+          live_video: { url_list: ['https://media.example.test/live.mp4'] }
+        }
+      ]
+    }
+    runtime.douyinResponse = (url) => ({
+      data: {
+        status_code: 0,
+        has_more: 0,
+        cursor: 0,
+        total: 1,
+        comments: [{ ...comment, ...(url.pathname.includes('reply') ? { cid: '7713547922541691705', text: '回复[赞]' } : {}) }]
+      }
+    })
+    const mobile = await fetchDouyinComments(api(), { aweme_id: awemeId, number: 1 }, true, true)
+    const emoji = [{ name: '[赞]', url: 'https://media.example.test/emoji.png' }]
+    const mobileParsed = await douyinComments(mobile.result.data, emoji, mobile.options)
+    const mobileRequests = [...platformRequests()]
+    noSigner()
+
+    const app = await api().app.comments({ aweme_id: awemeId, number: 1 })
+    const appParsed = await douyinComments(app.data, emoji, { app: true })
+    expect(mobileParsed).toEqual(appParsed)
+    expect(mobileParsed.CommentsData[0].commentimages).toHaveLength(2)
+    expect(mobileParsed.CommentsData[0].commentImageLivePhotos).toEqual([false, true])
+    expect(mobileParsed.CommentsData[0].replyComment?.[0].imageLivePhotos).toEqual([false, true])
+    expect(mobileRequests.map(({ url }) => new URL(url).pathname)).toEqual([
+      '/aweme/v1/web/comment/list/',
+      '/aweme/v1/web/comment/list/reply/'
+    ])
+    expect(mobileRequests.every(({ url }) => new URL(url).searchParams.get('aid') === '1128')).toBe(true)
+  })
+
+  it('匿名口令未匹配时继续下一个载体，成功路径无需签名与游客注册', async () => {
+    runtime.douyinResponse = (url) => ({
+      data: {
+        status_code: 0,
+        data: {
+          schema: url.searchParams.get('carrier_type') === '4' ? `aweme://aweme/detail/?item_id=${awemeId}` : null
+        }
+      }
+    })
+
+    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).resolves.toBe(awemeId)
+    expect(platformRequests().map(({ url }) => new URL(url).searchParams.get('carrier_type'))).toEqual(['3', '4'])
+    noSigner()
   })
 })

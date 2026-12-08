@@ -152,7 +152,7 @@ const parseStickerOverlay = (sticker: DouyinStickerLike): DouyinImageStickerOver
 }
 
 /**
- * 读取指定图片上的 App 悬浮贴字。
+ * 读取指定图片上的 Web/App 悬浮贴字。
  * 作品级 `image_index` 使用从 0 开始的图片序号；图片级贴字直接归属于当前图片。
  */
 export const getDouyinImageStickerOverlays = (

@@ -1,9 +1,13 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
+import { extractDouyinWorkId, matchDouyinShareCommands } from '@ikenxuan/amagi'
+
 import { AmagiError, douyinAppApi } from '@/module/utils/amagi/client'
 import { getDouyinAppSignerBaseUrl, prepareDouyinShareDataFile } from '@/module/utils/amagi/douyinShare'
+import { Config } from '@/module/utils/config/Config'
 import { logger } from '@/module/utils/runtime/logger'
+import { canFallbackDouyinApi } from '@/platform/douyin/content/apiFallback'
 
 const SHARE_PATTERNS_CACHE_TTL_MS = 60 * 60 * 1000
 const SHARE_PATTERNS_RETRY_BACKOFF_MS = 30 * 1000
@@ -39,11 +43,16 @@ export const extractDouyinShareCommand = (message: string, patterns: readonly st
   return undefined
 }
 
+/** 匿名兑换必须保留平台规则匹配到的分隔符。 */
+export const extractDouyinShareCarrier = (message: string, patterns: readonly string[]): string | undefined =>
+  matchDouyinShareCommands(message, patterns)[0]
+
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined
 
 const resolveSignAddress = (signUrl: string): string => {
   const cacheKey = signUrl?.trim() ?? ''
+  if (!cacheKey) return ''
   try {
     return getDouyinAppSignerBaseUrl(cacheKey)
   } catch (error) {
@@ -83,7 +92,7 @@ const loadPersistedShareCommandPatterns = async (signAddress: string): Promise<v
       if (typeof persisted?.signUrl !== 'string') return
       let persistedBaseUrl: string
       try {
-        persistedBaseUrl = getDouyinAppSignerBaseUrl(persisted.signUrl)
+        persistedBaseUrl = persisted.signUrl ? getDouyinAppSignerBaseUrl(persisted.signUrl) : ''
       } catch {
         // 不沿用以完整接口地址或非法地址为键的旧缓存，等待正常刷新。
         return
@@ -185,8 +194,22 @@ const asAwemeId = (value: unknown): string | undefined => {
   return id && /^\d{15,20}$/.test(id) ? id : undefined
 }
 
-/** 用与规则请求相同的 Amagi App 会话，将分享口令换成作品 ID。 */
-export const resolveDouyinShareCommand = async (command: string): Promise<string> => {
+/** 完整口令先匿名兑换；载体全部未匹配且配置了签名服务时沿用原生接口。 */
+export const resolveDouyinShareCommand = async (command: string, carrier?: string): Promise<string> => {
+  if (carrier) {
+    for (const carrier_type of [3, 4, 5, 6]) {
+      try {
+        const result = await douyinAppApi.shareCarrierParse({ code_info: carrier, carrier_type, source_from: '' })
+        const schema = result.data.data?.schema
+        if (schema === undefined || schema === null || schema === '') continue
+        const id = typeof schema === 'string' ? extractDouyinWorkId(schema) : null
+        if (id) return id
+      } catch (error) {
+        if (!canFallbackDouyinApi(error)) throw error
+      }
+    }
+    if (!Config.laboratory?.douyinApp?.signUrl?.trim()) throw new Error('未能从抖音分享口令中获取作品 ID，口令可能已失效或不是作品分享')
+  }
   const result = await douyinAppApi
     .commandTrans({
       command,

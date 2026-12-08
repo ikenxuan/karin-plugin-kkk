@@ -1,11 +1,6 @@
 import fs from 'node:fs'
 
-import {
-  type DouyinEmojiListResponse,
-  type DouyinMixAwemeResponse,
-  type DouyinUserVideoListResponse,
-  type DouyinVideoWorkResponse
-} from '@ikenxuan/amagi'
+import { type DouyinEmojiListResponse, type DouyinMixAwemeResponse, type DouyinUserVideoListResponse } from '@ikenxuan/amagi'
 import type { RichTextEmojiDefinition } from '@kkk/richtext'
 import type { DouyinUserVideoListData } from '@template/template/douyin/user_profile/components/types'
 import { format } from 'date-fns'
@@ -36,6 +31,7 @@ import { buildGoogleMotionPhoto } from '@/module/utils/media/MotionPhoto'
 import { baseHeaders, Networks } from '@/module/utils/Network'
 import { Render } from '@/module/utils/Render'
 import { logger } from '@/module/utils/runtime/logger'
+import { fetchDouyinComments } from '@/platform/douyin/content/commentApi'
 import { douyinComments, sendDouyinCommentImages } from '@/platform/douyin/content/comments'
 import { burnDouyinDanmaku, type DouyinDanmakuElem } from '@/platform/douyin/content/danmaku'
 import {
@@ -45,10 +41,11 @@ import {
   resolveDouyinImageTemplateUrl
 } from '@/platform/douyin/content/image'
 import { selectDouyinVideoSource, type dyVideo, buildDouyinPlayUrl } from '@/platform/douyin/content/videoQuality'
+import { fetchDouyinWork } from '@/platform/douyin/content/work'
 import { getDouyinLiveImageSendPolicy } from '@/platform/douyin/content/workType'
 import { renderWorkImage } from '@/platform/douyin/push/render'
 import { toDouyinShortUrl } from '@/platform/douyin/share/shortUrl'
-import { buildDouyinWorkDetail, mergeDouyinArticleInfo, type DouyinAwemeImage } from '@/platform/douyin/types'
+import { buildDouyinWorkDetail, type DouyinAwemeImage, type DouyinWorkVideo } from '@/platform/douyin/types'
 import { DouyinDataTypes, DouyinIdData } from '@/types'
 
 let mp4size = ''
@@ -122,16 +119,13 @@ export class DouYin extends Base {
     }
     switch (this.type) {
       case 'one_work': {
-        const useAppWork = Config.laboratory?.douyinApp?.dailyWork ?? false
-        const promise = useAppWork
-          ? this.amagi.douyin.app.work({ aweme_id: data.aweme_id })
-          : this.amagi.douyin.web.work({ aweme_id: data.aweme_id })
-
-        const workData = await promise
-
-        if (workData.data.aweme_detail === null) {
-          throw new Error('获取作品详情失败，可能是因为该作品已被删除或设置为私密。')
-        }
+        const douyinApp = Config.laboratory?.douyinApp
+        const preferMobileWork = Boolean(douyinApp?.dailyWork)
+        const workData = await fetchDouyinWork(this.amagi.douyin, data.aweme_id, {
+          preferMobile: preferMobileWork,
+          appFallback: Boolean(douyinApp?.signUrl?.trim()),
+          webCookieFallback: Boolean(Config.amagi.cookies?.douyin)
+        })
 
         /**
          * 作品类型判定：以 API 返回的 aweme_type 为准，不依赖 URL。
@@ -148,7 +142,7 @@ export class DouYin extends Base {
         const isTimeLimitedDaily = workData.data.aweme_detail.is_25_story === 1 || workData.data.aweme_detail.is_story === 1
 
         /** 当前作品上的贴字是否启用图片合成。 */
-        const useStickerOverlay = useAppWork && (Config.laboratory?.douyinApp?.imageStickerOverlay ?? false)
+        const useStickerOverlay = preferMobileWork && (douyinApp?.imageStickerOverlay ?? false)
         const renderStickerImage = async (
           imageUrl: string,
           image: DouyinAwemeImage,
@@ -175,30 +169,15 @@ export class DouYin extends Base {
           }
         }
 
-        if (isArticle && useAppWork && workData.data.aweme_detail.article_info) {
-          try {
-            const webWork = await this.amagi.douyin.web.work({ aweme_id: data.aweme_id })
-            const webArticleInfo = webWork.data.aweme_detail?.article_info
-            if (webArticleInfo) {
-              workData.data.aweme_detail.article_info = mergeDouyinArticleInfo(workData.data.aweme_detail.article_info, webArticleInfo)
-            }
-          } catch {
-            logger.warn(`获取文章 Web 正文失败，继续使用 App 返回的文章内容 (aweme_id=${data.aweme_id})`)
-          }
-        }
-
-        const useAppComments = Config.laboratory?.douyinApp?.appComments ?? false
+        const preferMobileComments = douyinApp?.appComments ?? false
         const CommentsData = isTimeLimitedDaily
           ? undefined
-          : useAppComments
-            ? await this.amagi.douyin.app.comments({
-                aweme_id: data.aweme_id,
-                number: Config.douyin.numcomment
-              })
-            : await this.amagi.douyin.web.comments({
-                aweme_id: data.aweme_id,
-                number: Config.douyin.numcomment
-              })
+          : await fetchDouyinComments(
+              this.amagi.douyin,
+              { aweme_id: data.aweme_id, number: Config.douyin.numcomment },
+              preferMobileComments,
+              Boolean(douyinApp?.signUrl?.trim())
+            )
         this.is_slides = workData.data.aweme_detail.is_slides === true
         // 统计用的内容形态，与下面渲染 `Type` 用的是同一套判定，保证统计口径和用户看到的一致
         this.workType = isArticle ? 'article' : isVideo ? 'video' : this.is_slides ? 'collection' : 'gallery'
@@ -281,7 +260,7 @@ export class DouYin extends Base {
                   const liveVideo = imageItem.video
                   if (!liveVideo) continue
                   const staticImageUrl = getDouyinStaticImageUrl(imageItem)
-                  const liveimg = await downloadFile(buildDouyinPlayUrl(liveVideo.play_addr_h264), {
+                  const liveimg = await downloadFile(buildDouyinPlayUrl(liveVideo.play_addr_h264 ?? liveVideo.play_addr!), {
                     title: `Douyin_tmp_V_${Date.now()}.mp4`,
                     headers: this.headers
                   })
@@ -493,7 +472,7 @@ export class DouYin extends Base {
                 const liveVideo = item.video
                 if (!liveVideo) continue
                 const staticImageUrl = getDouyinStaticImageUrl(item)
-                const livePhoto = await downloadFile(buildDouyinPlayUrl(liveVideo.play_addr_h264), {
+                const livePhoto = await downloadFile(buildDouyinPlayUrl(liveVideo.play_addr_h264 ?? liveVideo.play_addr!), {
                   title: `Douyin_tmp_V_${Date.now()}.mp4`,
                   headers: this.headers
                 })
@@ -655,7 +634,7 @@ export class DouYin extends Base {
         /** 视频 */
         let FPS
         const sendvideofile = true
-        type VideoType = NonNullable<DouyinVideoWorkResponse['aweme_detail']>['video']
+        type VideoType = DouyinWorkVideo
         /**
          * 图文/文章作品的 video 字段不含 bit_rate，不能无条件初始化，
          * 否则会在这里直接抛 TypeError；仅在视频分支内赋值，其余场景保持 null。
@@ -666,17 +645,17 @@ export class DouYin extends Base {
         if (isVideo) {
           // 视频地址特殊判断：play_addr_h264、play_addr、
           video = workData.data.aweme_detail.video as VideoType
-          FPS = video.bit_rate[0]?.FPS ?? '获取失败' // FPS
+          FPS = video?.bit_rate?.[0]?.FPS ?? '获取失败' // FPS
 
           logger.debug(`开始排除不符合条件的视频分辨率；\n
-              共拥有${logger.yellow(video.bit_rate.length)}个视频源\n
+              共拥有${logger.yellow(video?.bit_rate?.length ?? 0)}个视频源\n
               视频ID：${logger.green(workData.data.aweme_detail.aweme_id)}\n
               分享链接：${logger.green(workData.data.aweme_detail.share_url)}
               `)
           // 只把选中项取到局部变量，不再原地覆盖 video.bit_rate：
           // video 是 aweme_detail.video 的同一个引用，覆盖它会把整个作品详情的视频源列表截断成一项，
           // 污染后面所有拿 Detail_Data 的下游（渲染、推送复用）。
-          selectedVideo = selectDouyinVideoSource(video, Config.douyin.videoQuality, Config.douyin.maxAutoVideoSize)
+          selectedVideo = video ? selectDouyinVideoSource(video, Config.douyin.videoQuality, Config.douyin.maxAutoVideoSize) : null
           if (!selectedVideo) {
             throw new Error(`未找到可用的视频源，aweme_id=${workData.data.aweme_detail.aweme_id}`)
           }
@@ -753,7 +732,7 @@ export class DouYin extends Base {
         if (Config.douyin.sendContent.includes('comment') && !isTimeLimitedDaily && CommentsData) {
           const EmojiData = await this.amagi.douyin.web.emojis()
           const list = Emoji(EmojiData.data)
-          const douyinCommentsRes = await douyinComments(CommentsData.data, list, { app: useAppComments })
+          const douyinCommentsRes = await douyinComments(CommentsData.result.data, list, CommentsData.options)
           if (!douyinCommentsRes.CommentsData.length) {
             await this.e.reply('这个作品没有评论 ~')
           } else {
@@ -799,7 +778,7 @@ export class DouYin extends Base {
               CreateTime: aweme.create_time
             })
             if (Config.douyin.commentImageCollection && douyinCommentsRes.image_media.length > 0) {
-              await sendDouyinCommentImages(this.e, douyinCommentsRes.image_media, workData.data.aweme_detail.desc)
+              await sendDouyinCommentImages(this.e, douyinCommentsRes.image_media, workData.data.aweme_detail.desc ?? '')
             }
             await this.e.reply(img)
           }
