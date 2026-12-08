@@ -71,8 +71,8 @@
 
 **验证结果：**
 
-- 抖音与 amagi 相关定向 Vitest：7 个文件、147 项通过。
-- core 全量 Vitest：45 个文件、646 项中 643 项通过；统计海报的 3 项因仓库缺少 `ktr/template/statistics/{group,global}/data` mock 目录而失败，其他测试通过。
+- 抖音与 amagi 相关定向 Vitest：7 个文件、140 项通过（2026-12-09 复跑）。
+- core 全量 Vitest：45 个文件、648 项中 645 项通过；统计海报的 3 项因仓库缺少 `ktr/template/statistics/{group,global}/data` mock 目录而失败，其他测试通过（2026-12-09 复跑）。
 - `pnpm --filter karin-plugin-kkk exec tsc --noEmit --pretty false`、`pnpm --filter docs run types:check`、`pnpm lint`、`pnpm build:core`、`pnpm --filter web run build` 均成功。Lint 有既存 React 警告。
 - 本次涉及文件的 `oxfmt --check` 成功。仓库级 `pnpm format:check` 报告 570 个现有格式问题，未对无关文件执行全仓格式化。
 - 最终检查确认 amagi 子模块固定在目标提交且内部干净；构建产物处于忽略目录；临时探测会话文件已删除。
