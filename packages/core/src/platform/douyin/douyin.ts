@@ -42,7 +42,7 @@ import {
 } from '@/platform/douyin/content/image'
 import { selectDouyinVideoSource, type dyVideo, buildDouyinPlayUrl } from '@/platform/douyin/content/videoQuality'
 import { fetchDouyinWork } from '@/platform/douyin/content/work'
-import { getDouyinLiveImageSendPolicy } from '@/platform/douyin/content/workType'
+import { getDouyinLiveImageSendPolicy, getWorkTypeInfo, getWorkCoverUrl } from '@/platform/douyin/content/workType'
 import { renderWorkImage } from '@/platform/douyin/push/render'
 import { toDouyinShortUrl } from '@/platform/douyin/share/shortUrl'
 import { buildDouyinWorkDetail, type DouyinAwemeImage, type DouyinWorkVideo } from '@/platform/douyin/types'
@@ -678,13 +678,12 @@ export class DouYin extends Base {
             const replyContent: SendMessage = []
             const { digg_count, share_count, collect_count, comment_count, recommend_count } = workData.data.aweme_detail.statistics
             const detail = workData.data.aweme_detail
-            const coverImageUrl = pickChromiumImageUrl(
-              isArticle ? detail.video?.origin_cover?.url_list : undefined,
-              isVideo ? detail.video?.animated_cover?.url_list : undefined,
-              isVideo ? detail.video?.cover?.url_list : undefined,
-              isVideo ? detail.video?.origin_cover?.url_list : undefined,
-              !isVideo && !isArticle ? detail.images?.flatMap((image: DouyinAwemeImage) => image.url_list) : undefined
-            )
+            const coverImageUrl = isVideo
+              ? getWorkCoverUrl(getWorkTypeInfo(detail), detail)
+              : pickChromiumImageUrl(
+                  isArticle ? detail.video?.origin_cover?.url_list : undefined,
+                  !isArticle ? detail.images?.flatMap((image: DouyinAwemeImage) => image.url_list) : undefined
+                )
             const coverUrl = coverImageUrl ? await processImageUrl(coverImageUrl, detail.desc) : ''
             const contentMap = {
               cover: coverUrl ? segment.image(coverUrl) : undefined,
