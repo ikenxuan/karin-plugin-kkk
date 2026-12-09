@@ -68,7 +68,9 @@ vi.mock('@ikenxuan/amagi', async (importOriginal) => {
           ? runtime.appEmptyResponse
             ? ''
             : '{"status_code":0,"extra_info":{"object_id":7708975648740093055}}'
-          : { code: runtime.bilibiliCode, message: runtime.bilibiliCode === 0 ? '0' : '账号未登录', data: { isLogin: true } }
+          : url.pathname === '/aweme/share/carrier/parse/'
+            ? { status_code: 0, data: { schema: '' } }
+            : { code: runtime.bilibiliCode, message: runtime.bilibiliCode === 0 ? '0' : '账号未登录', data: { isLogin: true } }
     return { status: override?.status ?? 200, statusText: 'OK', headers: {}, config, data }
   }
   return {
@@ -145,8 +147,11 @@ describe('默认工厂的真实 SDK 请求回归', () => {
   it('口令解析直接调用共享 App API，空响应仍保留实际 HTTP 状态的诊断', async () => {
     runtime.appEmptyResponse = true
     await expect(resolveDouyinShareCommand('abc123')).rejects.toThrow('抖音口令接口返回空响应（HTTP 200）')
-    expect(runtime.requests).toHaveLength(2)
-    expect(new URL(runtime.requests[1].url).searchParams.get('command')).toBe('abc123')
+    const anonymousRequests = runtime.requests.filter(({ url }) => new URL(url).pathname === '/aweme/share/carrier/parse/')
+    expect(anonymousRequests).toHaveLength(4)
+    expect(anonymousRequests.every(({ url }) => new URL(url).searchParams.get('code_info') === 'abc123')).toBe(true)
+    const commandRequest = runtime.requests.find(({ url }) => new URL(url).pathname === '/aweme/v2/platform/share/command/trans/')
+    expect(commandRequest && new URL(commandRequest.url).searchParams.get('command')).toBe('abc123')
   })
 
   it('真实 auth 端点失败转成 AmagiError，原始客户端仍返回失败信封', async () => {
@@ -485,8 +490,9 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
       }
     })
 
-    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).resolves.toBe(awemeId)
+    await expect(resolveDouyinShareCommand('eujdFxINxb9')).resolves.toBe(awemeId)
     expect(platformRequests().map(({ url }) => new URL(url).searchParams.get('carrier_type'))).toEqual(['3', '4'])
+    expect(platformRequests().every(({ url }) => new URL(url).searchParams.get('code_info') === 'eujdFxINxb9')).toBe(true)
     noSigner()
   })
 })

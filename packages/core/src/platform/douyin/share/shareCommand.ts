@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { extractDouyinWorkId, matchDouyinShareCommands } from '@ikenxuan/amagi'
+import { extractDouyinWorkId } from '@ikenxuan/amagi'
 
 import { AmagiError, douyinAppApi } from '@/module/utils/amagi/client'
 import { getDouyinAppSignerBaseUrl, prepareDouyinShareDataFile } from '@/module/utils/amagi/douyinShare'
@@ -42,10 +42,6 @@ export const extractDouyinShareCommand = (message: string, patterns: readonly st
 
   return undefined
 }
-
-/** 匿名兑换必须保留平台规则匹配到的分隔符。 */
-export const extractDouyinShareCarrier = (message: string, patterns: readonly string[]): string | undefined =>
-  matchDouyinShareCommands(message, patterns)[0]
 
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined
@@ -209,33 +205,34 @@ const isUnsupportedShareCarrierError = (error: unknown): error is AmagiError => 
   )
 }
 
-/** 完整口令先匿名兑换；载体全部未匹配且配置了签名服务时沿用原生接口。 */
-export const resolveDouyinShareCommand = async (command: string | undefined, carrier?: string): Promise<string> => {
-  if (carrier) {
-    let unsupportedCarrierError: AmagiError | undefined
-    for (const carrier_type of [3, 4, 5, 6]) {
-      try {
-        const result = await douyinAppApi.shareCarrierParse({ code_info: carrier, carrier_type, source_from: '' })
-        const schema = result.data.data?.schema
-        if (schema === undefined || schema === null || schema === '') continue
-        const id = typeof schema === 'string' ? extractDouyinWorkId(schema) : null
-        if (id) return id
-      } catch (error) {
-        const unsupportedCarrier = isUnsupportedShareCarrierError(error)
-        if (!canFallbackDouyinApi(error) && !unsupportedCarrier) throw error
-        if (unsupportedCarrier) unsupportedCarrierError = error
-      }
-    }
-    if (!command) throw new Error('抖音分享规则未能提取签名接口所需的口令正文')
-    if (!Config.laboratory?.douyinApp?.signUrl?.trim()) {
-      if (unsupportedCarrierError) throw unsupportedCarrierError
-      throw new Error('未能从抖音分享口令中获取作品 ID，口令可能已失效或不是作品分享')
+/** 两个解析接口统一使用规则第一捕获组中的口令正文，不传分享文本或外围分隔符。 */
+export const resolveDouyinShareCommand = async (command: string | undefined): Promise<string> => {
+  const normalizedCommand = command?.trim()
+  if (!normalizedCommand) throw new Error('抖音分享规则未能提取签名接口所需的口令正文')
+
+  let unsupportedCarrierError: AmagiError | undefined
+  for (const carrier_type of [3, 4, 5, 6]) {
+    try {
+      const result = await douyinAppApi.shareCarrierParse({ code_info: normalizedCommand, carrier_type, source_from: '' })
+      const schema = result.data.data?.schema
+      if (schema === undefined || schema === null || schema === '') continue
+      const id = typeof schema === 'string' ? extractDouyinWorkId(schema) : null
+      if (id) return id
+    } catch (error) {
+      const unsupportedCarrier = isUnsupportedShareCarrierError(error)
+      if (!canFallbackDouyinApi(error) && !unsupportedCarrier) throw error
+      if (unsupportedCarrier) unsupportedCarrierError = error
     }
   }
-  if (!command) throw new Error('抖音分享规则未能提取签名接口所需的口令正文')
+
+  if (!Config.laboratory?.douyinApp?.signUrl?.trim()) {
+    if (unsupportedCarrierError) throw unsupportedCarrierError
+    throw new Error('未能从抖音分享口令中获取作品 ID，口令可能已失效或不是作品分享')
+  }
+
   const result = await douyinAppApi
     .commandTrans({
-      command,
+      command: normalizedCommand,
       clipboard_timestamp: Date.now(),
       patterns: ['email', 'datetime'],
       start_from: 'hot'

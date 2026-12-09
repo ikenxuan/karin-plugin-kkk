@@ -67,7 +67,6 @@ vi.mock('@/module/utils/runtime/logger', () => ({ logger: { debug: vi.fn(), warn
 import { AmagiError } from '@/module/utils/amagi/client'
 import { Config } from '@/module/utils/config/Config'
 import {
-  extractDouyinShareCarrier,
   extractDouyinShareCommand,
   getDouyinShareCommandPatterns,
   initializeDouyinShareCommandPatterns,
@@ -129,7 +128,7 @@ beforeEach(() => {
   resetPersistedPatterns()
   getAppShareSettings.mockReset()
   getAppCommandTrans.mockReset()
-  douyinAppApi.shareCarrierParse.mockReset()
+  douyinAppApi.shareCarrierParse.mockReset().mockResolvedValue({ success: true, data: { status_code: 0, data: { schema: '' } } })
   Config.laboratory.douyinApp.signUrl = ''
 })
 
@@ -178,8 +177,21 @@ describe('extractDouyinShareCommand with APK command_patterns', () => {
 })
 
 describe('resolveDouyinShareCommand with an APK pattern match', () => {
-  it('完整载体保留实际匹配的分隔符', () => {
-    expect(extractDouyinShareCarrier('share ^^eujdFxINxb9^^', [tokenPattern])).toBe('^^eujdFxINxb9^^')
+  it('将规则提取的规范化正文传给匿名接口与签名回退接口', async () => {
+    Config.laboratory.douyinApp.signUrl = signerUrl
+    douyinAppApi.shareCarrierParse.mockRejectedValue(shareCarrierPlatformFailure(100002))
+    getAppCommandTrans.mockResolvedValue({
+      success: true,
+      data: { status_code: 0, extra_info: { object_id: '7712002071218368953' } }
+    })
+    const command = extractDouyinShareCommand('share ^^eujdFxINxb9^^', [tokenPattern])
+
+    await expect(resolveDouyinShareCommand(command)).resolves.toBe('7712002071218368953')
+
+    expect(douyinAppApi.shareCarrierParse.mock.calls.map(([params]) => params)).toEqual(
+      [3, 4, 5, 6].map((carrier_type) => ({ code_info: 'eujdFxINxb9', carrier_type, source_from: '' }))
+    )
+    expect(getAppCommandTrans).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ command: 'eujdFxINxb9' }))
   })
 
   it('载体未匹配时继续尝试其他类型，全部未匹配才回退已配置的签名接口', async () => {
@@ -187,7 +199,7 @@ describe('resolveDouyinShareCommand with an APK pattern match', () => {
     douyinAppApi.shareCarrierParse.mockResolvedValue({ success: true, data: { status_code: 0, data: { schema: '' } } })
     getAppCommandTrans.mockResolvedValue({ success: true, data: { status_code: 0, extra_info: { object_id: '7712002071218368953' } } })
 
-    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).resolves.toBe('7712002071218368953')
+    await expect(resolveDouyinShareCommand('eujdFxINxb9')).resolves.toBe('7712002071218368953')
     expect(douyinAppApi.shareCarrierParse.mock.calls.map(([params]) => params.carrier_type)).toEqual([3, 4, 5, 6])
     expect(getAppCommandTrans).toHaveBeenCalledOnce()
   })
@@ -197,7 +209,7 @@ describe('resolveDouyinShareCommand with an APK pattern match', () => {
     douyinAppApi.shareCarrierParse.mockRejectedValue(shareCarrierPlatformFailure(100002))
     getAppCommandTrans.mockResolvedValue({ success: true, data: { status_code: 0, extra_info: { object_id: '7712002071218368953' } } })
 
-    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).resolves.toBe('7712002071218368953')
+    await expect(resolveDouyinShareCommand('eujdFxINxb9')).resolves.toBe('7712002071218368953')
 
     expect(douyinAppApi.shareCarrierParse.mock.calls.map(([params]) => params.carrier_type)).toEqual([3, 4, 5, 6])
     expect(getAppCommandTrans).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ command: 'eujdFxINxb9' }))
@@ -207,9 +219,9 @@ describe('resolveDouyinShareCommand with an APK pattern match', () => {
     Config.laboratory.douyinApp.signUrl = signerUrl
     douyinAppApi.shareCarrierParse.mockRejectedValue(shareCarrierPlatformFailure(100002))
 
-    await expect(resolveDouyinShareCommand(undefined as unknown as string, '^^eujdFxINxb9^^')).rejects.toThrow('规则未能提取')
+    await expect(resolveDouyinShareCommand(undefined)).rejects.toThrow('规则未能提取')
 
-    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledTimes(4)
+    expect(douyinAppApi.shareCarrierParse).not.toHaveBeenCalled()
     expect(getAppCommandTrans).not.toHaveBeenCalled()
   })
 
@@ -217,7 +229,7 @@ describe('resolveDouyinShareCommand with an APK pattern match', () => {
     Config.laboratory.douyinApp.signUrl = signerUrl
     douyinAppApi.shareCarrierParse.mockRejectedValue(shareCarrierPlatformFailure(100003))
 
-    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).rejects.toMatchObject({ code: 100003 })
+    await expect(resolveDouyinShareCommand('eujdFxINxb9')).rejects.toMatchObject({ code: 100003 })
 
     expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledOnce()
     expect(getAppCommandTrans).not.toHaveBeenCalled()
@@ -231,7 +243,7 @@ describe('resolveDouyinShareCommand with an APK pattern match', () => {
     })
     getAppCommandTrans.mockResolvedValue({ success: true, data: { status_code: 0, extra_info: { object_id: '7712002071218368953' } } })
 
-    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).resolves.toBe('7712002071218368953')
+    await expect(resolveDouyinShareCommand('eujdFxINxb9')).resolves.toBe('7712002071218368953')
     expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledTimes(4)
     expect(getAppCommandTrans).toHaveBeenCalledOnce()
   })
@@ -239,7 +251,7 @@ describe('resolveDouyinShareCommand with an APK pattern match', () => {
   it('没有签名配置且载体均未匹配时报告失效，不初始化 App 会话', async () => {
     douyinAppApi.shareCarrierParse.mockRejectedValue(Object.assign(new Error('未匹配'), { amagiCode: 'NOT_FOUND' }))
 
-    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).rejects.toThrow('口令可能已失效')
+    await expect(resolveDouyinShareCommand('eujdFxINxb9')).rejects.toThrow('口令可能已失效')
     expect(getAppCommandTrans).not.toHaveBeenCalled()
   })
 
@@ -249,14 +261,15 @@ describe('resolveDouyinShareCommand with an APK pattern match', () => {
       data: { status_code: 0, data: { schema: 'aweme://aweme/detail/?item_id=7712002071218368953' } }
     })
 
-    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).resolves.toBe('7712002071218368953')
-    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledWith({ code_info: '^^eujdFxINxb9^^', carrier_type: 3, source_from: '' })
+    await expect(resolveDouyinShareCommand('eujdFxINxb9')).resolves.toBe('7712002071218368953')
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledWith({ code_info: 'eujdFxINxb9', carrier_type: 3, source_from: '' })
     expect(getAppCommandTrans).not.toHaveBeenCalled()
   })
 
   it('passes only the captured command to the App fetcher', async () => {
     const message = 'share ^^eujdFxINxb9^^'
     const command = extractDouyinShareCommand(message, [tokenPattern])
+    Config.laboratory.douyinApp.signUrl = signerUrl
     getAppCommandTrans.mockResolvedValue({ success: true, data: { status_code: 0, extra_info: { object_id: '9007199254740993' } } })
 
     await expect(resolveDouyinShareCommand(command!)).resolves.toBe('9007199254740993')
@@ -272,6 +285,7 @@ describe('resolveDouyinShareCommand with an APK pattern match', () => {
 
   it.each(wrappedCommandSamples)('sends only $command from share text with repeated delimiters', async ({ message, command }) => {
     const match = extractDouyinShareCommand(message, [cachedTokenPattern])
+    Config.laboratory.douyinApp.signUrl = signerUrl
     getAppCommandTrans.mockResolvedValue({ success: true, data: { status_code: 0, extra_info: { object_id: '9007199254740993' } } })
 
     expect(match).toBe(command)
@@ -280,6 +294,7 @@ describe('resolveDouyinShareCommand with an APK pattern match', () => {
   })
 
   it('reports an empty command response without claiming the guest Cookie is invalid', async () => {
+    Config.laboratory.douyinApp.signUrl = signerUrl
     getAppCommandTrans.mockRejectedValue(
       new AmagiError({
         success: false,
@@ -294,6 +309,7 @@ describe('resolveDouyinShareCommand with an APK pattern match', () => {
   })
 
   it('keeps guest preparation errors separate from an empty business response', async () => {
+    Config.laboratory.douyinApp.signUrl = signerUrl
     getAppCommandTrans.mockRejectedValue(
       new AmagiError({
         success: false,
@@ -362,6 +378,7 @@ describe('getDouyinShareCommandPatterns', () => {
   it('uses the same imported App API for startup settings and command translation', async () => {
     getAppShareSettings.mockResolvedValue(settingsResponse(['rule']))
     getAppCommandTrans.mockResolvedValue({ success: true, data: { status_code: 0, schema_detail: { aweme_id: '9007199254740993' } } })
+    Config.laboratory.douyinApp.signUrl = signerUrl
 
     const address = 'http://app-session.signer.example:8787'
     await expect(initializeDouyinShareCommandPatterns(address)).resolves.toEqual(['rule'])
