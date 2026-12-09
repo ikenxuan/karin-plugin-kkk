@@ -247,8 +247,8 @@ export const validateConfig = (config: ConfigType | null): Record<string, string
   const douyinAppConfig = ['commandParse', 'dailyWork', 'appComments', 'imageStickerOverlay'].some((key) =>
     getValue<boolean>(config, ['laboratory', 'douyinApp', key], false)
   )
-  if (douyinAppConfig) {
-    const signUrl = getValue<string>(config, ['laboratory', 'douyinApp', 'signUrl'], '').trim()
+  const signUrl = getValue<string>(config, ['laboratory', 'douyinApp', 'signUrl'], '').trim()
+  if (douyinAppConfig && signUrl) {
     try {
       const url = new URL(signUrl)
       if (!/^https?:\/\/[^/?#]+\/?$/i.test(signUrl) || url.username || url.password || url.search || url.hash || url.pathname !== '/') {

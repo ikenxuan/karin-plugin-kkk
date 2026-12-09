@@ -117,11 +117,11 @@ export interface ConfigType {
       signUrl: string
       /** 是否在消息中解析抖音 App 分享口令 */
       commandParse: boolean
-      /** 是否使用 App 单作品详情接口解析日常作品 */
+      /** 是否优先使用移动 Web 解析日常作品，不可用时回退 App */
       dailyWork: boolean
-      /** 是否使用 App 评论接口解析作品评论 */
+      /** 是否优先使用移动 Web 获取多图和 Live Photo 评论，不可用时回退 App */
       appComments: boolean
-      /** 是否将 App 图片贴字按接口位置与样式渲染到图片上 */
+      /** 是否将 Web/App 图片贴字按接口位置与样式渲染到图片上 */
       imageStickerOverlay: boolean
     }
   }

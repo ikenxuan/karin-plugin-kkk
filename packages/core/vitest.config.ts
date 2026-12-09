@@ -7,10 +7,12 @@ const root = path.dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig({
   resolve: {
-    // 与生产构建一致，测试当前安装（含本地 link）的 SDK，而不是固定指向另一份子模块源码。
+    // 与生产构建一致，直接测试子模块源码，避免旧 dist 掩盖 SDK 更新。
     conditions: ['node', 'import', 'module'],
     alias: {
-      '@': path.resolve(root, 'src')
+      '@': path.resolve(root, 'src'),
+      '@ikenxuan/amagi': path.resolve(root, '../amagi/packages/core/src/index.ts'),
+      amagi: path.resolve(root, '../amagi/packages/core/src')
     }
   },
   test: {

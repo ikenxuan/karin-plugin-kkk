@@ -171,12 +171,12 @@ export function getWorkCoverCandidates(
     }
   }
 ): string[] {
-  // 视频候选：先保留原来的字段优先级，并把低分辨率模板放到末尾。
+  // 静态原始封面优先，避免动态封面用视频帧截图盖过作者封面；每个字段内部再把低分辨率链接放后。
   if (workTypeInfo.isVideo && data.video) {
-    const candidates = [data.video.animated_cover, data.video.cover_original_scale, data.video.origin_cover, data.video.cover].flatMap(
-      (field) => field?.url_list ?? []
-    )
-    return [...candidates.filter((url) => !LOW_RES_COVER_PATTERN.test(url)), ...candidates.filter((url) => LOW_RES_COVER_PATTERN.test(url))]
+    return [data.video.origin_cover, data.video.cover_original_scale, data.video.cover, data.video.animated_cover].flatMap((field) => {
+      const urls = field?.url_list ?? []
+      return [...urls.filter((url) => !LOW_RES_COVER_PATTERN.test(url)), ...urls.filter((url) => LOW_RES_COVER_PATTERN.test(url))]
+    })
   }
 
   if (workTypeInfo.isImage && data.images?.[0]) {

@@ -1,7 +1,9 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { AmagiError, douyinAppApi } from '@/module/utils/amagi/client'
+import { extractDouyinWorkId } from '@ikenxuan/amagi'
+
+import { douyinAppApi } from '@/module/utils/amagi/client'
 import { getDouyinAppSignerBaseUrl, prepareDouyinShareDataFile } from '@/module/utils/amagi/douyinShare'
 import { logger } from '@/module/utils/runtime/logger'
 
@@ -25,11 +27,16 @@ const pendingSharePatternReads = new Map<string, Promise<void>>()
 
 const sharePatternsFilename = 'douyin-share-command-patterns.json'
 
+const compileDouyinShareCommandPattern = (source: string): RegExp => {
+  const pattern = source.replace(/\\x\{([0-9a-fA-F]+)\}/g, '\\u{$1}').replace(/\\U([0-9a-fA-F]{8})/g, '\\u{$1}')
+  return new RegExp(pattern, 'u')
+}
+
 /** 按平台规则顺序提取第一捕获组；整段匹配可能包含口令外围的分隔符。 */
 export const extractDouyinShareCommand = (message: string, patterns: readonly string[]): string | undefined => {
   for (const source of patterns) {
     try {
-      const command = new RegExp(source).exec(message)?.[1]
+      const command = compileDouyinShareCommandPattern(source).exec(message)?.[1]
       if (command) return command
     } catch {
       // 跳过当前运行时无法编译的规则，继续尝试后续规则。
@@ -44,6 +51,7 @@ const asRecord = (value: unknown): Record<string, unknown> | undefined =>
 
 const resolveSignAddress = (signUrl: string): string => {
   const cacheKey = signUrl?.trim() ?? ''
+  if (!cacheKey) return ''
   try {
     return getDouyinAppSignerBaseUrl(cacheKey)
   } catch (error) {
@@ -83,7 +91,7 @@ const loadPersistedShareCommandPatterns = async (signAddress: string): Promise<v
       if (typeof persisted?.signUrl !== 'string') return
       let persistedBaseUrl: string
       try {
-        persistedBaseUrl = getDouyinAppSignerBaseUrl(persisted.signUrl)
+        persistedBaseUrl = persisted.signUrl ? getDouyinAppSignerBaseUrl(persisted.signUrl) : ''
       } catch {
         // 不沿用以完整接口地址或非法地址为键的旧缓存，等待正常刷新。
         return
@@ -180,39 +188,13 @@ export const getDouyinShareCommandPatterns = async (signUrl: string): Promise<re
   return refreshDouyinShareCommandPatterns(signAddress)
 }
 
-const asAwemeId = (value: unknown): string | undefined => {
-  const id = typeof value === 'string' ? value : typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : undefined
-  return id && /^\d{15,20}$/.test(id) ? id : undefined
-}
+/** 使用官方规则提取出的口令正文调用匿名载体接口；不改写参数、不尝试其他类型或解析接口。 */
+export const resolveDouyinShareCommand = async (command: string | undefined): Promise<string> => {
+  if (!command) throw new Error('抖音分享规则未能提取口令正文')
 
-/** 用与规则请求相同的 Amagi App 会话，将分享口令换成作品 ID。 */
-export const resolveDouyinShareCommand = async (command: string): Promise<string> => {
-  const result = await douyinAppApi
-    .commandTrans({
-      command,
-      clipboard_timestamp: Date.now(),
-      patterns: ['email', 'datetime'],
-      start_from: 'hot'
-    })
-    .catch((error: unknown) => {
-      if (error instanceof AmagiError && error.amagiCode === 'EMPTY_RESPONSE' && error.httpStatus !== undefined) {
-        throw new Error(`抖音口令接口返回空响应（HTTP ${error.httpStatus}），未返回可判断原因的业务错误码`)
-      }
-      throw error
-    })
-  const payload = asRecord(result.data)
-  if (!payload) throw new Error('抖音口令接口未返回有效的 JSON 对象')
-  if (payload.status_code !== 0 && payload.status_code !== '0') {
-    throw new Error(`抖音口令解析失败（状态码 ${String(payload.status_code ?? '未知')}）`)
-  }
-
-  const extraInfo = asRecord(payload.extra_info)
-  const schemaDetail = asRecord(payload.schema_detail)
-  const schema = typeof payload.schema === 'string' ? payload.schema : ''
-  const schemaMatch = schema.match(
-    /(?:aweme|article|note)\/detail\/(\d{15,20})(?=[/?#]|$)|[?&](?:aweme_id|item_id|modal_id)=(\d{15,20})(?=[&#]|$)/
-  )
-  const awemeId = asAwemeId(extraInfo?.object_id) ?? asAwemeId(schemaDetail?.aweme_id) ?? asAwemeId(schemaMatch?.[1] ?? schemaMatch?.[2])
+  const result = await douyinAppApi.shareCarrierParse({ code_info: command })
+  const schema = result.data.data?.schema
+  const awemeId = typeof schema === 'string' ? extractDouyinWorkId(schema) : null
   if (!awemeId) throw new Error('未能从抖音分享口令中获取作品 ID，口令可能已失效或不是作品分享')
   return awemeId
 }
