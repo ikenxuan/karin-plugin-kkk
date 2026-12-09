@@ -65,9 +65,7 @@ vi.mock('@/module/utils/amagi/client', async (importOriginal) => {
 vi.mock('@/module/utils/runtime/logger', () => ({ logger: { debug: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 import { AmagiError } from '@/module/utils/amagi/client'
-import { Config } from '@/module/utils/config/Config'
 import {
-  extractDouyinShareCarrier,
   extractDouyinShareCommand,
   getDouyinShareCommandPatterns,
   initializeDouyinShareCommandPatterns,
@@ -79,16 +77,6 @@ const ruleCachePath = join('C:/karin/base', 'karin-plugin-kkk', 'data', 'douyin-
 const tokenPattern = String.raw`\^\^([0-9A-Za-z]{11,14})\^\^`
 // 本机缓存命中规则的缩减样本：字符类中实际列了多字符备选项。
 const cachedTokenPattern = '[ωω|ŠŠ|ǚǚ|爱|^^]([0-9a-zA-Z]{11,16})[ωω|ŠŠ|ǚǚ|爱|^^]'
-const wrappedCommandSamples = [
-  {
-    message: '48 10/24 :0pm y@g.ba 【阿蕾奇诺玩:/ 家我加您】长按复制打开抖音，即可阅读文章 ǚǚt7Ped3cw76ub9ŠŠ',
-    command: 't7Ped3cw76ub9'
-  },
-  {
-    message: '0 Z@z.TL :6pm 04/02 【v3】长按复:/ 制打开抖音，即可阅读文章 ^^eujdFxINxb9^^',
-    command: 'eujdFxINxb9'
-  }
-]
 
 const settingsResponse = (patterns: unknown, statusCode = 0) => ({
   success: true,
@@ -130,7 +118,6 @@ beforeEach(() => {
   getAppShareSettings.mockReset()
   getAppCommandTrans.mockReset()
   douyinAppApi.shareCarrierParse.mockReset()
-  Config.laboratory.douyinApp.signUrl = ''
 })
 
 afterEach(() => {
@@ -178,131 +165,42 @@ describe('extractDouyinShareCommand with APK command_patterns', () => {
 })
 
 describe('resolveDouyinShareCommand with an APK pattern match', () => {
-  it('完整载体保留实际匹配的分隔符', () => {
-    expect(extractDouyinShareCarrier('share ^^eujdFxINxb9^^', [tokenPattern])).toBe('^^eujdFxINxb9^^')
-  })
-
-  it('载体未匹配时继续尝试其他类型，全部未匹配才回退已配置的签名接口', async () => {
-    Config.laboratory.douyinApp.signUrl = signerUrl
-    douyinAppApi.shareCarrierParse.mockResolvedValue({ success: true, data: { status_code: 0, data: { schema: '' } } })
-    getAppCommandTrans.mockResolvedValue({ success: true, data: { status_code: 0, extra_info: { object_id: '7712002071218368953' } } })
-
-    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).resolves.toBe('7712002071218368953')
-    expect(douyinAppApi.shareCarrierParse.mock.calls.map(([params]) => params.carrier_type)).toEqual([3, 4, 5, 6])
-    expect(getAppCommandTrans).toHaveBeenCalledOnce()
-  })
-
-  it('匿名接口返回平台码 100002 时继续尝试载体类型并回退到签名接口', async () => {
-    Config.laboratory.douyinApp.signUrl = signerUrl
-    douyinAppApi.shareCarrierParse.mockRejectedValue(shareCarrierPlatformFailure(100002))
-    getAppCommandTrans.mockResolvedValue({ success: true, data: { status_code: 0, extra_info: { object_id: '7712002071218368953' } } })
-
-    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).resolves.toBe('7712002071218368953')
-
-    expect(douyinAppApi.shareCarrierParse.mock.calls.map(([params]) => params.carrier_type)).toEqual([3, 4, 5, 6])
-    expect(getAppCommandTrans).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ command: 'eujdFxINxb9' }))
-  })
-
-  it('完整载体未提取到分享码正文时不把载体交给签名接口', async () => {
-    Config.laboratory.douyinApp.signUrl = signerUrl
-    douyinAppApi.shareCarrierParse.mockRejectedValue(shareCarrierPlatformFailure(100002))
-
-    await expect(resolveDouyinShareCommand(undefined as unknown as string, '^^eujdFxINxb9^^')).rejects.toThrow('规则未能提取')
-
-    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledTimes(4)
-    expect(getAppCommandTrans).not.toHaveBeenCalled()
-  })
-
-  it('匿名接口返回其他平台错误码时不回退到签名接口', async () => {
-    Config.laboratory.douyinApp.signUrl = signerUrl
-    douyinAppApi.shareCarrierParse.mockRejectedValue(shareCarrierPlatformFailure(100003))
-
-    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).rejects.toMatchObject({ code: 100003 })
-
-    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledOnce()
-    expect(getAppCommandTrans).not.toHaveBeenCalled()
-  })
-
-  it('匿名接口返回了无法提取作品 ID 的链接时仍使用签名接口回退', async () => {
-    Config.laboratory.douyinApp.signUrl = signerUrl
-    douyinAppApi.shareCarrierParse.mockResolvedValue({
-      success: true,
-      data: { status_code: 0, data: { schema: 'aweme://unsupported/schema' } }
-    })
-    getAppCommandTrans.mockResolvedValue({ success: true, data: { status_code: 0, extra_info: { object_id: '7712002071218368953' } } })
-
-    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).resolves.toBe('7712002071218368953')
-    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledTimes(4)
-    expect(getAppCommandTrans).toHaveBeenCalledOnce()
-  })
-
-  it('没有签名配置且载体均未匹配时报告失效，不初始化 App 会话', async () => {
-    douyinAppApi.shareCarrierParse.mockRejectedValue(Object.assign(new Error('未匹配'), { amagiCode: 'NOT_FOUND' }))
-
-    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).rejects.toThrow('口令可能已失效')
-    expect(getAppCommandTrans).not.toHaveBeenCalled()
-  })
-
-  it('完整口令优先匿名兑换，不调用签名口令接口', async () => {
+  it('将规则提取的正文原样传给匿名接口并只请求一次', async () => {
+    const command = extractDouyinShareCommand('share ^^eujdFxINxb9^^', [tokenPattern])
     douyinAppApi.shareCarrierParse.mockResolvedValue({
       success: true,
       data: { status_code: 0, data: { schema: 'aweme://aweme/detail/?item_id=7712002071218368953' } }
     })
 
-    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).resolves.toBe('7712002071218368953')
-    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledWith({ code_info: '^^eujdFxINxb9^^', carrier_type: 3, source_from: '' })
+    await expect(resolveDouyinShareCommand(command)).resolves.toBe('7712002071218368953')
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledExactlyOnceWith({ code_info: 'eujdFxINxb9' })
     expect(getAppCommandTrans).not.toHaveBeenCalled()
   })
 
-  it('passes only the captured command to the App fetcher', async () => {
-    const message = 'share ^^eujdFxINxb9^^'
-    const command = extractDouyinShareCommand(message, [tokenPattern])
-    getAppCommandTrans.mockResolvedValue({ success: true, data: { status_code: 0, extra_info: { object_id: '9007199254740993' } } })
+  it('调用方传入外围字符时原样交给接口，不清理或改写', async () => {
+    const input = '  ︽︽PXegNo5oouy3c9※※  '
+    douyinAppApi.shareCarrierParse.mockResolvedValue({
+      success: true,
+      data: { status_code: 0, data: { schema: 'aweme://aweme/detail/?item_id=7712002071218368953' } }
+    })
 
-    await expect(resolveDouyinShareCommand(command!)).resolves.toBe('9007199254740993')
-    expect(getAppCommandTrans).toHaveBeenCalledWith(
-      expect.objectContaining({
-        command: 'eujdFxINxb9',
-        clipboard_timestamp: expect.any(Number),
-        patterns: ['email', 'datetime'],
-        start_from: 'hot'
-      })
-    )
+    await expect(resolveDouyinShareCommand(input)).resolves.toBe('7712002071218368953')
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledExactlyOnceWith({ code_info: input })
   })
 
-  it.each(wrappedCommandSamples)('sends only $command from share text with repeated delimiters', async ({ message, command }) => {
-    const match = extractDouyinShareCommand(message, [cachedTokenPattern])
-    getAppCommandTrans.mockResolvedValue({ success: true, data: { status_code: 0, extra_info: { object_id: '9007199254740993' } } })
+  it('匿名接口失败时不尝试其他 carrier_type 或签名接口', async () => {
+    const error = shareCarrierPlatformFailure(100002)
+    douyinAppApi.shareCarrierParse.mockRejectedValue(error)
 
-    expect(match).toBe(command)
-    await expect(resolveDouyinShareCommand(match!)).resolves.toBe('9007199254740993')
-    expect(getAppCommandTrans).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ command }))
+    await expect(resolveDouyinShareCommand('eujdFxINxb9')).rejects.toBe(error)
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledExactlyOnceWith({ code_info: 'eujdFxINxb9' })
+    expect(getAppCommandTrans).not.toHaveBeenCalled()
   })
 
-  it('reports an empty command response without claiming the guest Cookie is invalid', async () => {
-    getAppCommandTrans.mockRejectedValue(
-      new AmagiError({
-        success: false,
-        message: '默认的 Cookie 过期提示',
-        error: { kind: 'parse', code: 'EMPTY_RESPONSE', message: '默认的 Cookie 过期提示', retryable: false, http: { status: 200 } },
-        meta: failureMeta
-      })
-    )
-
-    await expect(resolveDouyinShareCommand('eujdFxINxb9')).rejects.toThrow('抖音口令接口返回空响应（HTTP 200）')
-    expect(getAppCommandTrans).toHaveBeenCalledOnce()
-  })
-
-  it('keeps guest preparation errors separate from an empty business response', async () => {
-    getAppCommandTrans.mockRejectedValue(
-      new AmagiError({
-        success: false,
-        message: '游客 Cookie 回调未下发 ttwid',
-        error: { kind: 'parse', code: 'EMPTY_RESPONSE', message: '游客 Cookie 回调未下发 ttwid', retryable: false },
-        meta: failureMeta
-      })
-    )
-    await expect(resolveDouyinShareCommand('eujdFxINxb9')).rejects.toThrow('游客 Cookie 回调未下发 ttwid')
+  it('没有从分享规则提取到正文时不请求解析接口', async () => {
+    await expect(resolveDouyinShareCommand(undefined)).rejects.toThrow('规则未能提取')
+    expect(douyinAppApi.shareCarrierParse).not.toHaveBeenCalled()
+    expect(getAppCommandTrans).not.toHaveBeenCalled()
   })
 })
 
@@ -359,15 +257,19 @@ describe('getDouyinShareCommandPatterns', () => {
     expect(getAppShareSettings).not.toHaveBeenCalled()
   })
 
-  it('uses the same imported App API for startup settings and command translation', async () => {
+  it('uses the shared App API for startup rules and anonymous parsing without calling commandTrans', async () => {
     getAppShareSettings.mockResolvedValue(settingsResponse(['rule']))
-    getAppCommandTrans.mockResolvedValue({ success: true, data: { status_code: 0, schema_detail: { aweme_id: '9007199254740993' } } })
+    douyinAppApi.shareCarrierParse.mockResolvedValue({
+      success: true,
+      data: { status_code: 0, data: { schema: 'aweme://aweme/detail/?item_id=9007199254740993' } }
+    })
 
     const address = 'http://app-session.signer.example:8787'
     await expect(initializeDouyinShareCommandPatterns(address)).resolves.toEqual(['rule'])
     await expect(resolveDouyinShareCommand('test')).resolves.toBe('9007199254740993')
     expect(douyinAppApi.shareSettings).toHaveBeenCalledExactlyOnceWith()
-    expect(douyinAppApi.commandTrans).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ command: 'test' }))
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledExactlyOnceWith({ code_info: 'test' })
+    expect(douyinAppApi.commandTrans).not.toHaveBeenCalled()
   })
 
   it('rejects a non-zero settings status code', async () => {

@@ -68,7 +68,11 @@ vi.mock('@ikenxuan/amagi', async (importOriginal) => {
           ? runtime.appEmptyResponse
             ? ''
             : '{"status_code":0,"extra_info":{"object_id":7708975648740093055}}'
-          : { code: runtime.bilibiliCode, message: runtime.bilibiliCode === 0 ? '0' : '账号未登录', data: { isLogin: true } }
+          : url.pathname === '/aweme/share/carrier/parse/'
+            ? runtime.appEmptyResponse
+              ? ''
+              : '{"status_code":0,"data":{"schema":"aweme://aweme/detail/?item_id=7708975648740093055"}}'
+            : { code: runtime.bilibiliCode, message: runtime.bilibiliCode === 0 ? '0' : '账号未登录', data: { isLogin: true } }
     return { status: override?.status ?? 200, statusText: 'OK', headers: {}, config, data }
   }
   return {
@@ -142,11 +146,17 @@ describe('默认工厂的真实 SDK 请求回归', () => {
     expect(signing.body).toMatchObject({ headers: { 'x-vc-bdturing-sdk-version': '4.2.1.cn' } })
   })
 
-  it('口令解析直接调用共享 App API，空响应仍保留实际 HTTP 状态的诊断', async () => {
+  it('口令解析只调用匿名分享载体接口，空响应仍保留实际 HTTP 状态的诊断', async () => {
     runtime.appEmptyResponse = true
-    await expect(resolveDouyinShareCommand('abc123')).rejects.toThrow('抖音口令接口返回空响应（HTTP 200）')
-    expect(runtime.requests).toHaveLength(2)
-    expect(new URL(runtime.requests[1].url).searchParams.get('command')).toBe('abc123')
+    await expect(resolveDouyinShareCommand('abc123')).rejects.toMatchObject({
+      name: 'AmagiError',
+      amagiCode: 'EMPTY_RESPONSE',
+      httpStatus: 200,
+      envelope: { meta: { endpoint: 'douyin.appShareCarrierParse' } }
+    })
+    expect(runtime.requests).toHaveLength(1)
+    expect(new URL(runtime.requests[0].url).pathname).toBe('/aweme/share/carrier/parse/')
+    expect(new URL(runtime.requests[0].url).searchParams.get('code_info')).toBe('abc123')
   })
 
   it('真实 auth 端点失败转成 AmagiError，原始客户端仍返回失败信封', async () => {
@@ -475,18 +485,34 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
     expect(mobileRequests.every(({ url }) => new URL(url).searchParams.get('aid') === '1128')).toBe(true)
   })
 
-  it('匿名口令未匹配时继续下一个载体，成功路径无需签名与游客注册', async () => {
-    runtime.douyinResponse = (url) => ({
+  it('匿名口令解析原样发送输入、只请求默认载体一次且无需签名与游客注册', async () => {
+    const input = '  ︽︽PXegNo5oouy3c9※※  '
+    runtime.douyinResponse = () => ({
       data: {
         status_code: 0,
         data: {
-          schema: url.searchParams.get('carrier_type') === '4' ? `aweme://aweme/detail/?item_id=${awemeId}` : null
+          schema: `aweme://aweme/detail/?item_id=${awemeId}`
         }
       }
     })
 
-    await expect(resolveDouyinShareCommand('eujdFxINxb9', '^^eujdFxINxb9^^')).resolves.toBe(awemeId)
-    expect(platformRequests().map(({ url }) => new URL(url).searchParams.get('carrier_type'))).toEqual(['3', '4'])
+    await expect(resolveDouyinShareCommand(input)).resolves.toBe(awemeId)
+    expect(platformRequests()).toHaveLength(1)
+    expect(new URL(platformRequests()[0].url).searchParams.get('carrier_type')).toBe('3')
+    expect(new URL(platformRequests()[0].url).searchParams.get('code_info')).toBe(input)
+    noSigner()
+  })
+
+  it('匿名口令接口拒绝输入时保留平台错误且不请求其他接口', async () => {
+    runtime.douyinResponse = () => ({ data: { status_code: 100002, data: { message: 'code_info 参数不合法' } } })
+
+    await expect(resolveDouyinShareCommand('PXegNo5oouy3c9')).rejects.toMatchObject({
+      name: 'AmagiError',
+      code: 100002,
+      envelope: { meta: { endpoint: 'douyin.appShareCarrierParse' } }
+    })
+    expect(platformRequests()).toHaveLength(1)
+    expect(new URL(platformRequests()[0].url).pathname).toBe('/aweme/share/carrier/parse/')
     noSigner()
   })
 })

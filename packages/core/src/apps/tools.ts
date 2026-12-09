@@ -25,12 +25,7 @@ import { wrapWithErrorHandler } from '@/module/utils/ErrorHandler'
 import { logger } from '@/module/utils/runtime/logger'
 import { Bilibili, getBilibiliID } from '@/platform/bilibili'
 import { DouYin, getDouyinID } from '@/platform/douyin'
-import {
-  extractDouyinShareCarrier,
-  extractDouyinShareCommand,
-  getDouyinShareCommandPatterns,
-  resolveDouyinShareCommand
-} from '@/platform/douyin/share/shareCommand'
+import { extractDouyinShareCommand, getDouyinShareCommandPatterns, resolveDouyinShareCommand } from '@/platform/douyin/share/shareCommand'
 import { fetchKuaishouData, getKuaishouID, Kuaishou } from '@/platform/kuaishou'
 import { getXiaohongshuID, Xiaohongshu } from '@/platform/xiaohongshu'
 
@@ -423,15 +418,14 @@ export const douyinMessageHook = hooks.message(
     }
 
     const command = extractDouyinShareCommand(e.msg, commandPatterns)
-    const carrier = extractDouyinShareCarrier(e.msg, commandPatterns)
-    if (!command && !carrier) {
+    if (!command) {
       next()
       return
     }
 
     const startedAt = Date.now()
     try {
-      const awemeId = await resolveDouyinShareCommand(command, carrier)
+      const awemeId = await resolveDouyinShareCommand(command)
       const url = `https://www.douyin.com/video/${awemeId}`
       douyinCommandResults.set(e, { url, awemeId, startedAt })
       e.msg = `${e.msg}\n${url}`
