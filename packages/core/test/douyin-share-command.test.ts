@@ -137,6 +137,25 @@ describe('extractDouyinShareCommand with APK command_patterns', () => {
     expect(extractDouyinShareCommand('xx ^^AbCdEf123456^^ yy', ['[', tokenPattern])).toBe('AbCdEf123456')
   })
 
+  it('supports hexadecimal code point escapes in official rules and returns only the command body', () => {
+    const pattern = String.raw`##([0-9a-zA-Z\x{4e00}-\x{9fa5}]{11,22})##`
+
+    expect(extractDouyinShareCommand('前缀 ##中文测试口令内容示例字符## 后缀', [pattern])).toBe('中文测试口令内容示例字符')
+  })
+
+  it('supports uppercase Unicode escapes used by official emoji rules', () => {
+    const pattern = String.raw`##([\U0001f601]{11,16})##`
+
+    expect(extractDouyinShareCommand(`##${'😁'.repeat(11)}##`, [pattern])).toBe('😁'.repeat(11))
+  })
+
+  it('counts emoji as Unicode code points when applying official rule quantifiers', () => {
+    const pattern = '##([😁😂]{11,16})##'
+
+    expect(extractDouyinShareCommand(`##${'😁'.repeat(6)}##`, [pattern])).toBeUndefined()
+    expect(extractDouyinShareCommand(`##${'😁'.repeat(11)}##`, [pattern])).toBe('😁'.repeat(11))
+  })
+
   it('does not guess a code when no configured pattern matches', () => {
     expect(extractDouyinShareCommand('plain chat AbCdEf123456', [])).toBeUndefined()
     expect(extractDouyinShareCommand('plain chat AbCdEf123456', ['^(other)$'])).toBeUndefined()

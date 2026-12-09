@@ -27,11 +27,16 @@ const pendingSharePatternReads = new Map<string, Promise<void>>()
 
 const sharePatternsFilename = 'douyin-share-command-patterns.json'
 
+const compileDouyinShareCommandPattern = (source: string): RegExp => {
+  const pattern = source.replace(/\\x\{([0-9a-fA-F]+)\}/g, '\\u{$1}').replace(/\\U([0-9a-fA-F]{8})/g, '\\u{$1}')
+  return new RegExp(pattern, 'u')
+}
+
 /** 按平台规则顺序提取第一捕获组；整段匹配可能包含口令外围的分隔符。 */
 export const extractDouyinShareCommand = (message: string, patterns: readonly string[]): string | undefined => {
   for (const source of patterns) {
     try {
-      const command = new RegExp(source).exec(message)?.[1]
+      const command = compileDouyinShareCommandPattern(source).exec(message)?.[1]
       if (command) return command
     } catch {
       // 跳过当前运行时无法编译的规则，继续尝试后续规则。
