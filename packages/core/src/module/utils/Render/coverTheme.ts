@@ -8,16 +8,10 @@ import { Config } from '@/module/utils/config/Config'
 import { logger } from '@/module/utils/runtime/logger'
 
 /**
- * 智能主题（Config.app.Theme === 3）目前只对这几个模板生效：
- * 它们的氛围背景直接取自封面（AmbientCover），深浅主题跟随封面明暗观感最好。
+ * 智能主题（Config.app.Theme === 3）只对有封面氛围背景的模板生效，
+ * 深浅主题跟随封面明暗观感最好。文章正文使用纯色背景，不参与封面主题判断。
  */
-const SMART_THEME_PATHS = new Set([
-  'douyin/video-work',
-  'douyin/image-work',
-  'douyin/mix',
-  'douyin/article-work',
-  'bilibili/dynamic/DYNAMIC_TYPE_LIVE_RCMD'
-])
+const SMART_THEME_PATHS = new Set(['douyin/video-work', 'douyin/image-work', 'douyin/mix', 'bilibili/dynamic/DYNAMIC_TYPE_LIVE_RCMD'])
 
 type RGB = {
   r: number
@@ -41,7 +35,7 @@ type CoverThemeDecision = {
 }
 
 /**
- * 从渲染数据中提取封面 URL（按模板路径分别取值）。
+ * 从智能主题支持的模板数据中提取封面 URL。
  * @param path 渲染路径，格式为 "平台/组件ID" 或 "平台/分类/组件ID"
  * @param data 渲染数据
  */
@@ -51,21 +45,6 @@ export const getCoverUrl = (path: string, data: unknown): string => {
   if (path === 'douyin/video-work' || path === 'douyin/mix' || path === 'bilibili/dynamic/DYNAMIC_TYPE_LIVE_RCMD') {
     const imageUrl = (data as { image_url?: unknown }).image_url
     return typeof imageUrl === 'string' ? imageUrl : ''
-  }
-
-  if (path === 'douyin/article-work') {
-    const article = data as {
-      cover_url?: unknown
-      images?: Array<{
-        ai_high_image_url?: unknown
-        high_image_url?: unknown
-        origin_image_url?: unknown
-        markdown_url?: unknown
-      }>
-    }
-    const image = article.images?.[0]
-    const candidates = [article.cover_url, image?.ai_high_image_url, image?.high_image_url, image?.origin_image_url, image?.markdown_url]
-    return candidates.find((url): url is string => typeof url === 'string' && url.length > 0) ?? ''
   }
 
   if (path === 'douyin/image-work') {
@@ -78,9 +57,9 @@ export const getCoverUrl = (path: string, data: unknown): string => {
 }
 
 /** 通过图片代理把任意格式封面转成 96x96 PNG，便于无第三方库解码 */
-const buildProxyImageUrl = (url: string, fit: 'cover' | 'inside' = 'cover'): string => {
+const buildProxyImageUrl = (url: string): string => {
   if (!url || !url.startsWith('http')) return url
-  return `https://images.weserv.nl/?url=${encodeURIComponent(url)}&w=96&h=96&fit=${fit}&output=png`
+  return `https://images.weserv.nl/?url=${encodeURIComponent(url)}&w=96&h=96&fit=cover&output=png`
 }
 
 const relativeLuma = ({ r, g, b }: RGB): number => {
@@ -353,10 +332,10 @@ const describeCoverUrl = (imageUrl: string): string => {
 }
 
 /** 拉取封面并解码为像素，依次尝试图片代理和原始 PNG/JPEG URL。 */
-const fetchCoverPixels = async (imageUrl: string, fit: 'cover' | 'inside' = 'cover'): Promise<Buffer | null> => {
+const fetchCoverPixels = async (imageUrl: string): Promise<Buffer | null> => {
   if (imageUrl.startsWith('data:')) return decodeCoverDataUrl(imageUrl)
 
-  const candidates = Array.from(new Set([buildProxyImageUrl(imageUrl, fit), imageUrl].filter(Boolean)))
+  const candidates = Array.from(new Set([buildProxyImageUrl(imageUrl), imageUrl].filter(Boolean)))
 
   for (const candidate of candidates) {
     try {
@@ -387,8 +366,6 @@ const fetchCoverPixels = async (imageUrl: string, fit: 'cover' | 'inside' = 'cov
  */
 export type ResolvedCoverTheme = {
   useDarkTheme: boolean
-  /** 只对抖音文章智能主题下发，作为文章画布综合色背景。 */
-  coverColor?: string
 }
 
 export const resolveCoverTheme = async (path: string, data: unknown): Promise<ResolvedCoverTheme> => {
@@ -396,19 +373,18 @@ export const resolveCoverTheme = async (path: string, data: unknown): Promise<Re
     const coverUrl = getCoverUrl(path, data)
 
     if (coverUrl) {
-      const pixels = await fetchCoverPixels(coverUrl, path === 'douyin/article-work' ? 'inside' : 'cover')
+      const pixels = await fetchCoverPixels(coverUrl)
       const decision = pixels ? analyzeCoverPixels(pixels) : null
 
       if (decision) {
-        const isArticle = path === 'douyin/article-work'
-        const useDarkTheme = isArticle ? decision.useDarkTheme : decision.legacyUseDarkTheme
+        const useDarkTheme = decision.legacyUseDarkTheme
         logger.info(
           `[Render] 封面智能主题: ${path} -> ${useDarkTheme ? '深色' : '浅色'} ` +
             `(color=${decision.averageColor}, colorLuma=${decision.averageColorLuma.toFixed(2)}, ` +
             `luma=${decision.averageLuma.toFixed(2)}, dark=${decision.darkRatio.toFixed(2)}, ` +
             `bright=${decision.brightRatio.toFixed(2)}, vivid=${decision.vividRatio.toFixed(2)})`
         )
-        return { useDarkTheme, ...(isArticle ? { coverColor: decision.averageColor } : {}) }
+        return { useDarkTheme }
       }
 
       logger.warn(`[Render] 封面智能主题: ${path} 封面取色失败，回退到按时间自动 (封面: ${describeCoverUrl(coverUrl)})`)

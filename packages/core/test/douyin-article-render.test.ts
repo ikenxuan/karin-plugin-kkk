@@ -5,12 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { DouyinArticleWork } from '../ktr/template/douyin/article-work/components/ArticleWork'
 import type { DouyinArticleWorkData } from '../ktr/template/douyin/article-work/components/types'
 
-const renderArticle = async (
-  markdown: string,
-  mode: 'light' | 'dark' = 'light',
-  coverUrl?: string,
-  coverColor?: string
-): Promise<string> => {
+const renderArticle = async (markdown: string, mode: 'light' | 'dark' = 'light', coverUrl?: string): Promise<string> => {
   const data: DouyinArticleWorkData = {
     title: '文章换行测试',
     markdown,
@@ -36,7 +31,6 @@ const renderArticle = async (
       ctx: {
         scale: 1,
         theme: { mode },
-        coverColor,
         version: {
           plugin: 'kkk',
           pluginName: 'kkk',
@@ -64,9 +58,9 @@ describe('抖音文章 Markdown 与封面', () => {
   it.each([
     ['light', '#c48854'],
     ['dark', '#3b526a']
-  ] as const)('%s 主题下文章正文使用纯色面板，封面不再铺设弥散与杂色', async (mode, coverColor) => {
+  ] as const)('%s 主题下文章正文使用纯色面板，封面不再铺设弥散与杂色', async (mode) => {
     const coverUrl = 'https://example.com/article-cover.jpg'
-    const html = await renderArticle('保持阅读对比', mode, coverUrl, coverColor)
+    const html = await renderArticle('保持阅读对比', mode, coverUrl)
     const rootStyle = html.match(/<div class="[^"]*w-360[^"]*" style="([^"]*)">/)?.[1] ?? ''
     const main = html.match(/<main\b[\s\S]*?<\/main>/)?.[0] ?? ''
     const coverIndex = html.indexOf('alt="文章封面"')
