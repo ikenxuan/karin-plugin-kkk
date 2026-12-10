@@ -112,6 +112,7 @@ const makeMediaPlaceholderPlugin = (): Plugin => ({
       loader: 'js',
       contents: `
         import * as React from 'react'
+        import { seedFromString } from '@outpacelabs/avatars'
         import { createHomeDitherCellsMarkup, createHomeMeshGradientMarkup, isHomeAvatarMedia } from './home-generated-media'
         const localDimensions = ${JSON.stringify(await getMediaDimensions())}
         export default function KtrHomeMediaPlaceholder(props) {
@@ -139,6 +140,7 @@ const makeMediaPlaceholderPlugin = (): Plugin => ({
             },
             'data-ktr-media-placeholder': '',
             'data-ktr-media-generator': isAvatar ? 'ordered-dither' : 'mesh-gradient',
+            'data-ktr-media-seed': seedFromString(seed),
             ...(isAvatar ? { 'data-ktr-avatar-dither': '' } : {}),
             dangerouslySetInnerHTML: { __html: artwork },
             ...(alt && !props['aria-hidden'] ? { role: 'img', 'aria-label': alt } : { 'aria-hidden': 'true' })

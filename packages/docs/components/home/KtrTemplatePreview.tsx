@@ -18,7 +18,8 @@ import {
   evictKtrTemplateMarkup,
   getHomeTemplatePreloadRootMargin,
   getHomeTemplateStylesheet,
-  loadKtrTemplateMarkup
+  loadKtrTemplateMarkup,
+  preloadKtrTemplateMarkup
 } from '@/lib/home-ktr-document'
 import {
   getHomeTemplateComposedOffset,
@@ -181,7 +182,8 @@ export function KtrTemplatePreview({
 
     // Download during the drawings, but do not mount/layout an iframe until they settle.
     // The shared markup promise is reused when inView switches on after drawingComplete.
-    void loadKtrTemplateMarkup(template.route, theme)
+    const pending = inView ? loadKtrTemplateMarkup(template.route, theme) : preloadKtrTemplateMarkup(template.route, theme)
+    void pending
       .then((markup) => {
         if (mounted && inView) setResult({ key, html: markup })
       })

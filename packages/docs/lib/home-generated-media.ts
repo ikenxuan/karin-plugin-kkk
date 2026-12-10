@@ -140,6 +140,37 @@ export function createHomeMeshGradientMarkup(seed: string | number) {
   return `${renderGradientDefinitions(gradients)}<g>${fills}</g><rect width="${AVATAR_SIZE}" height="${AVATAR_SIZE}" fill="#090a10" opacity="0.13"/>`
 }
 
+/** Choose once after mount; exclude the previous document's seed even if the random source repeats. */
+export function createHomeMediaPageSeed(previousSeed: string | null, random = Math.random) {
+  const previous = /^home-media-([\da-f]{1,8})$/i.exec(previousSeed ?? '')
+  const previousIndex = previous ? Number.parseInt(previous[1]!, 16) : undefined
+  const choices = 2 ** 32 - (previousIndex === undefined ? 0 : 1)
+  const sample = Math.min(1 - Number.EPSILON, Math.max(0, random()))
+  let index = Math.floor(sample * choices)
+  if (previousIndex !== undefined && index >= previousIndex) index++
+  return `home-media-${index.toString(16)}`
+}
+
+/** Personalize only our generated SVG artwork before either the iframe or WebGL texture sees it. */
+export function randomizeHomeTemplateMediaMarkup(markup: string, pageSeed: string) {
+  return markup.replace(
+    /<svg\b([^>]*\bdata-ktr-media-generator="(ordered-dither|mesh-gradient)"[^>]*)>(<svg\b[^>]*>)([\s\S]*?)<\/svg><\/svg>/g,
+    (_match, attributes: string, generator: string, viewport: string, artwork: string) => {
+      // New builds carry the source identity. Hashing old artwork also supports cached previews
+      // from an earlier deployment without leaking fixture URLs or changing media geometry.
+      const existingSeed = /\bdata-ktr-media-seed="(\d+)"/.exec(attributes)?.[1]
+      const mediaSeed = existingSeed ?? String(seedFromString(artwork))
+      const seededAttributes = existingSeed ? attributes : `${attributes} data-ktr-media-seed="${mediaSeed}"`
+      const dimensions = /\bviewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(attributes)
+      const displaySize = dimensions ? Math.min(Number(dimensions[1]), Number(dimensions[2])) : 56
+      const seed = `${pageSeed}:${mediaSeed}`
+      const randomized =
+        generator === 'ordered-dither' ? createHomeDitherCellsMarkup(seed, displaySize) : createHomeMeshGradientMarkup(seed)
+      return `<svg${seededAttributes}>${viewport}${randomized}</svg></svg>`
+    }
+  )
+}
+
 /** KTR fixture slugs identify avatar media; circular user slots are a safe fallback when a URL is opaque. */
 export function isHomeAvatarMedia(src: string, alt: string, className: string) {
   const value = `${src} ${alt} ${className}`
