@@ -64,26 +64,25 @@ describe('抖音文章 Markdown 与封面', () => {
   it.each([
     ['light', '#c48854'],
     ['dark', '#3b526a']
-  ] as const)('%s 主题下文章封面以同一主色完成模糊过渡', async (mode, coverColor) => {
+  ] as const)('%s 主题下文章正文使用纯色面板，封面不再铺设弥散与杂色', async (mode, coverColor) => {
     const coverUrl = 'https://example.com/article-cover.jpg'
     const html = await renderArticle('保持阅读对比', mode, coverUrl, coverColor)
     const rootStyle = html.match(/<div class="[^"]*w-360[^"]*" style="([^"]*)">/)?.[1] ?? ''
-    const transition = [...html.matchAll(/style="([^"]*background-image:[^"]*)"/g)].map(([, style]) => style)
+    const main = html.match(/<main\b[\s\S]*?<\/main>/)?.[0] ?? ''
     const coverIndex = html.indexOf('alt="文章封面"')
     const titleIndex = html.indexOf('文章换行测试</h1>')
 
-    expect(rootStyle).toContain(`background-color:${coverColor}`)
+    expect(html).toContain('douyin-article-body')
+    expect(html).toContain('bg-background')
+    expect(rootStyle).not.toContain('background-color:')
     expect(html).toContain(coverUrl)
     expect(coverIndex).toBeGreaterThan(0)
     expect(coverIndex).toBeLessThan(titleIndex)
-    expect(html).toContain('backdrop-filter:blur(28px)')
-    expect(html).toContain('filter:blur(32px)')
-    expect(html).toContain('filter:blur(72px)')
-    expect(transition.some((style) => style.includes(`color-mix(in oklab, ${coverColor} 3%, transparent)`))).toBe(true)
-    expect(transition.some((style) => style.includes(`color-mix(in oklab, ${coverColor} 98%, transparent)`))).toBe(true)
-    expect(transition.some((style) => style.includes(`${coverColor} 100%`))).toBe(true)
-    expect(html).toContain('id="douyinArticleWorkBackgroundNoise"')
-    expect(html).toContain('id="douyinArticleWorkCoverNoise"')
+    expect(main).not.toContain('backdrop-filter:blur(')
+    expect(main).not.toContain('filter:blur(')
+    expect(main).not.toContain('feTurbulence')
+    expect(main).not.toContain('douyinArticleWorkBackgroundNoise')
+    expect(main).not.toContain('douyinArticleWorkCoverNoise')
     expect(html).toContain('保持阅读对比')
   })
 
@@ -134,5 +133,28 @@ describe('抖音文章 Markdown 与封面', () => {
 
     expect(html).toContain('src="https://example.com/image.png"')
     expect(html).not.toContain('width=600 height=400')
+  })
+
+  it('正文配图只渲染单张原图，不复制模糊底图或渐隐边缘', async () => {
+    const html = await renderArticle('![文章配图](https://example.com/body-image.png)')
+    const figure = html.match(/<figure\b[\s\S]*?<\/figure>/)?.[0] ?? ''
+
+    expect(figure.match(/<img\b/g)).toHaveLength(1)
+    expect(figure).not.toContain('mask-image:')
+    expect(figure).not.toContain('blur-')
+    expect(figure).not.toContain('drop-shadow-')
+    expect(figure).toContain('文章配图</figcaption>')
+  })
+
+  it('长正文按内容自然延展，保留末尾段落且不生成整页纹理', async () => {
+    const paragraph = '长文章正文始终使用稳定的纯色底，段落按内容自然向下延伸。'
+    const markdown = Array.from({ length: 40 }, (_, index) => `${index + 1}、${paragraph}`).join('\n\n')
+    const html = await renderArticle(markdown)
+    const main = html.match(/<main\b[\s\S]*?<\/main>/)?.[0] ?? ''
+
+    expect(main.match(/<p class="mb-10/g)).toHaveLength(40)
+    expect(html).toContain(`40、${paragraph}</p>`)
+    expect(main).not.toContain('feTurbulence')
+    expect(main).not.toContain('filter:blur(')
   })
 })
