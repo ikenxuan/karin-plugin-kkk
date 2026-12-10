@@ -1,0 +1,69 @@
+name: Docs tests
+
+on:
+  workflow_dispatch:
+
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/docs-tests.yml'
+      - 'packages/docs/**'
+      - 'packages/core/ktr/**'
+      - 'packages/core/resources/image/frame-logo.png'
+      - 'packages/core/package.json'
+      - 'packages/richtext/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+
+  pull_request:
+    paths:
+      - '.github/workflows/docs-tests.yml'
+      - 'packages/docs/**'
+      - 'packages/core/ktr/**'
+      - 'packages/core/resources/image/frame-logo.png'
+      - 'packages/core/package.json'
+      - 'packages/richtext/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: 📥 检出源代码与场景 LFS 资源
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          lfs: true
+          submodules: recursive
+
+      - name: 📦 配置 PNPM 环境
+        uses: pnpm/action-setup@v6
+
+      - name: 🟢 配置 Node.js 环境
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: 📦 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 🧪 运行 docs 测试
+        run: pnpm --filter docs run test
+
+      - name: 🔎 检查 docs 类型
+        run: pnpm --filter docs run types:check

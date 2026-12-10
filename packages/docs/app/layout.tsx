@@ -1,12 +1,11 @@
-import { RootProvider } from 'fumadocs-ui/provider/next'
-
 import './global.css'
 import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
 import Script from 'next/script'
 
 import { LenisProvider } from '@/components/lenis-provider'
-import SearchDialog from '@/components/search'
+import { SiteProvider } from '@/components/site-provider'
+import { HOME_SCROLL_RESET_SCRIPT } from '@/lib/home-loading'
 
 const inter = Inter({
   subsets: ['latin']
@@ -163,6 +162,9 @@ export default async function Layout({ children }: { children: React.ReactNode }
   return (
     <html lang="zh-CN" className={inter.className} suppressHydrationWarning>
       <head>
+        <Script id="home-scroll-restoration" strategy="beforeInteractive">
+          {HOME_SCROLL_RESET_SCRIPT}
+        </Script>
         <Script src="https://static.geetest.com/static/js/gt.0.5.0.js" strategy="beforeInteractive" />
         <Script src="https://static.geetest.com/v4/gt4.js" strategy="beforeInteractive" />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
@@ -171,7 +173,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
       </head>
       <body className="flex flex-col min-h-screen">
         <LenisProvider>
-          <RootProvider search={{ SearchDialog }}>{children}</RootProvider>
+          <SiteProvider>{children}</SiteProvider>
         </LenisProvider>
       </body>
     </html>
