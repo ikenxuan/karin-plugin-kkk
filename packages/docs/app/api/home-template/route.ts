@@ -1,11 +1,14 @@
 import { NextResponse } from 'next/server'
 
 import { KTR_TEMPLATE_ROUTES } from '@/lib/home-data'
-import { renderHomeTemplatePreview } from '@/lib/home-template-preview'
 
 const allowedRoutes = new Set(KTR_TEMPLATE_ROUTES.map(({ route }) => route))
 
 export async function GET(request: Request) {
+  // Production previews are generated into public/home-template-previews at build time.
+  // Keep the filesystem-heavy renderer out of the deployed server function bundle.
+  if (process.env.NODE_ENV !== 'development') return new Response(null, { status: 404 })
+
   const url = new URL(request.url)
   const route = url.searchParams.get('route') ?? ''
   const requestedTheme = url.searchParams.get('theme')
@@ -16,6 +19,7 @@ export async function GET(request: Request) {
   }
 
   try {
+    const { renderHomeTemplatePreview } = await import('@/lib/home-template-preview')
     const html = await renderHomeTemplatePreview(route, theme)
     return new Response(html, {
       headers: {

@@ -1,8 +1,12 @@
 import { getHomeTemplateCacheControl } from '@/lib/home-ktr-document'
-import { getHomeTemplateFontData } from '@/lib/home-template-preview'
 
 export async function GET(_request: Request, { params }: { params: Promise<{ filename: string }> }) {
+  // Fonts are subset and emitted as static files by the production preview build.
+  // This endpoint only serves uncached/generated font files in local development.
+  if (process.env.NODE_ENV !== 'development') return new Response(null, { status: 404 })
+
   const { filename } = await params
+  const { getHomeTemplateFontData } = await import('@/lib/home-template-preview')
   const font = await getHomeTemplateFontData(filename)
   if (!font) return new Response(null, { status: 404 })
   const contentType = filename.endsWith('.otf') ? 'font/otf' : 'font/woff2'

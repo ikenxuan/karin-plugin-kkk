@@ -1,13 +1,17 @@
 import { KTR_TEMPLATE_ROUTES } from '@/lib/home-data'
 import { getHomeTemplateCacheControl } from '@/lib/home-ktr-document'
-import { compileHomeTemplateStyles } from '@/lib/home-template-preview'
 
 export async function GET(request: Request) {
+  // Production CSS is generated alongside the static KTR previews during the build.
+  // Do not trace the build-time KTR filesystem compiler into this server function.
+  if (process.env.NODE_ENV !== 'development') return new Response(null, { status: 404 })
+
   const route = new URL(request.url).searchParams.get('route') ?? undefined
   if (route && !KTR_TEMPLATE_ROUTES.some((template) => template.route === route)) {
     return Response.json({ error: 'Unknown KTR template route' }, { status: 404 })
   }
   try {
+    const { compileHomeTemplateStyles } = await import('@/lib/home-template-preview')
     const css = await compileHomeTemplateStyles(undefined, route)
     return new Response(css, {
       headers: {
