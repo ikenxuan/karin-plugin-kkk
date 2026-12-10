@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { drawHomeLoadingPercentage, getHomeLoadingPercentageFrame } from '../lib/home-loading-percentage'
+import { drawHomeLoadingPercentage, getHomeLoadingPercentageFrame, HOME_LOADING_PERCENTAGE_BACK_OUT } from '../lib/home-loading-percentage'
 import type { HomeLoadingStoryboardState } from '../lib/home-loading-storyboard'
 import { KKK_LOGO_PATHS } from '../lib/kkk-logo'
 
@@ -24,6 +24,7 @@ async function startDrawing(visible = true, percentage?: object) {
     clearRect: vi.fn(),
     translate: vi.fn(),
     scale: vi.fn(),
+    transform: vi.fn(),
     save: vi.fn(),
     restore: vi.fn(),
     setLineDash: vi.fn(),
@@ -156,7 +157,7 @@ describe('off-main-thread loading drawing', () => {
 })
 
 describe('loading percentage camera and handoff', () => {
-  it('retains the delayed X-axis flip, the original back.out overshoot and a fully settled final pose', () => {
+  it('retains the delayed X-axis flip, a compact rebound and a fully settled final pose', () => {
     expect(getHomeLoadingPercentageFrame(499).visible).toBe(false)
     const start = getHomeLoadingPercentageFrame(500)
     expect(start).toMatchObject({ opacity: 0, complete: false })
@@ -164,12 +165,20 @@ describe('loading percentage camera and handoff', () => {
     expect(start.rotationX).toBeCloseTo(-88)
     const rebound = getHomeLoadingPercentageFrame(860)
     expect(rebound.visible).toBe(true)
-    expect(rebound.opacity).toBe(1)
-    expect(rebound.yPercent).toBeCloseTo(-15.75)
-    expect(rebound.rotationX).toBeCloseTo(7.7)
+    expect(rebound.opacity).toBeCloseTo(0.9875)
+    expect(rebound.yPercent).toBeCloseTo(2.25)
+    expect(rebound.rotationX).toBeCloseTo(-1.1)
     expect(rebound.complete).toBe(false)
     expect(getHomeLoadingPercentageFrame(1220)).toEqual({ visible: true, complete: true, opacity: 1, yPercent: 0, rotationX: -0 })
     expect(getHomeLoadingPercentageFrame(10_000)).toEqual(getHomeLoadingPercentageFrame(1220))
+  })
+
+  it('keeps percentage rebound compact enough to read as one glyph instead of a translucent duplicate', () => {
+    const frames = Array.from({ length: 61 }, (_, index) => getHomeLoadingPercentageFrame(500 + index * 12))
+
+    expect(HOME_LOADING_PERCENTAGE_BACK_OUT).toBe(0.9)
+    expect(Math.min(...frames.map(({ yPercent }) => yPercent))).toBeGreaterThan(-7)
+    expect(Math.max(...frames.map(({ rotationX }) => rotationX))).toBeLessThan(3.5)
   })
 
   it('lands the unchanged full-resolution number at its DOM baseline and horizontal centre', () => {
@@ -194,5 +203,33 @@ describe('loading percentage camera and handoff', () => {
     // Content width 128 is centred at x=410; the 2px transparent padding
     // surrounds a 96px line box whose bottom is 48px above the viewport edge.
     expect(calls).toEqual([[bitmap, 344, 534, 132, 100]])
+  })
+
+  it('projects the moving percentage as one flat glyph instead of overlapping translucent scan strips', () => {
+    const bitmap = { width: 264, height: 200 } as ImageBitmap
+    const calls: unknown[][] = []
+    const context = {
+      globalAlpha: 1,
+      save() {},
+      restore() {},
+      setTransform() {},
+      translate: vi.fn(),
+      scale: vi.fn(),
+      drawImage(...args: unknown[]) {
+        calls.push(args)
+      }
+    } as unknown as OffscreenCanvasRenderingContext2D
+
+    drawHomeLoadingPercentage(
+      context,
+      { bitmap, width: 128, height: 96, padding: 2, bottom: 48, dpr: 2 },
+      { width: 820, height: 680 },
+      860,
+      2
+    )
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.[0]).toBe(bitmap)
+    expect(context.scale).toHaveBeenCalledOnce()
   })
 })

@@ -12,6 +12,7 @@ import { useScrollSource } from '@/components/lenis-provider'
 import { HOME_GROUND } from '@/lib/home-ground'
 import {
   getHomeLogoEntranceGlow,
+  getHomeLogoEntranceIgnition,
   getHomeLogoFlightPose,
   getHomeLogoTransitionShake,
   shouldRenderHomeScene,
@@ -965,7 +966,7 @@ export function HeroWorldCanvas({ transitionProgressRef, journeyProgressRef, onF
       const logoFade = lighting.logo * introEase * logoEntranceAlpha
       logoUniforms.uFade.value = logoFade
       logoUniforms.uEntranceGlow.value = entranceGlow
-      const ignition = loadProgress ? THREE.MathUtils.smoothstep(logoEntrance, 0, 0.08) : 1
+      const ignition = loadProgress ? getHomeLogoEntranceIgnition(logoEntrance) : 1
       logoUniforms.uIgnition.value = ignition
       logoGroup.visible = logoFade > 0.001
       logoGroup.updateMatrixWorld(true)

@@ -7,6 +7,12 @@ import {
   isHomeAvatarMedia,
   randomizeHomeTemplateMediaMarkup
 } from '../lib/home-generated-media'
+import {
+  getHomeTemplateFontUrls,
+  getHomeTemplatePreloadDelay,
+  getHomeTemplateStylesheet,
+  preloadKtrTemplateStylesheet
+} from '../lib/home-ktr-document'
 import { getHomeTemplateRasterCacheKey } from '../lib/home-ktr-texture'
 import { renderHomeTemplatePreview } from '../lib/home-template-preview'
 
@@ -114,7 +120,84 @@ describe('generated KTR homepage media', () => {
     expect(await page.preloadKtrTemplateMarkup('douyin/video-work', 'dark')).toBe(sample)
     random.mockReturnValue(0.5)
     expect(await page.loadKtrTemplateMarkup('douyin/video-work', 'dark')).not.toBe(sample)
-    expect(requested).toEqual(['/home-template-previews/douyin--video-work.dark.html'])
+    expect(requested).toContain('/home-template-previews/douyin--video-work.dark.html')
+    expect(requested).toContain(getHomeTemplateStylesheet('douyin/video-work'))
+  })
+
+  it('preloads each preview stylesheet and its font files without mounting a template iframe', async () => {
+    const stylesheet = `@font-face { src: url('/home-template-fonts/harmony-regular.woff2') format('woff2') }\n@font-face { src: url("/home-template-fonts/geist-mono.woff2") format('woff2') }`
+    const requested: string[] = []
+    const links: Array<Record<string, string>> = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      requested.push(url)
+      return new Response(stylesheet, { headers: { 'content-type': 'text/css' } })
+    })
+    vi.stubGlobal('window', { location: { href: 'http://localhost:5175/', origin: 'http://localhost:5175' } })
+    vi.stubGlobal('document', {
+      head: { appendChild: (link: Record<string, string>) => links.push(link) },
+      createElement: () => ({})
+    })
+
+    expect(getHomeTemplateFontUrls(stylesheet)).toEqual([
+      '/home-template-fonts/harmony-regular.woff2',
+      '/home-template-fonts/geist-mono.woff2'
+    ])
+    await preloadKtrTemplateStylesheet('douyin/video-work')
+
+    expect(requested).toEqual([getHomeTemplateStylesheet('douyin/video-work')])
+    expect(links).toEqual([
+      {
+        rel: 'prefetch',
+        as: 'font',
+        href: 'http://localhost:5175/home-template-fonts/harmony-regular.woff2',
+        crossOrigin: 'anonymous'
+      },
+      {
+        rel: 'prefetch',
+        as: 'font',
+        href: 'http://localhost:5175/home-template-fonts/geist-mono.woff2',
+        crossOrigin: 'anonymous'
+      }
+    ])
+  })
+
+  it('spreads showcase preload requests across the loading sequence in page order', () => {
+    expect(getHomeTemplatePreloadDelay('douyin/video-work')).toBe(0)
+    expect(getHomeTemplatePreloadDelay('douyin/comment')).toBeGreaterThan(0)
+    expect(getHomeTemplatePreloadDelay('other/help')).toBeGreaterThan(getHomeTemplatePreloadDelay('other/live-photo-tip'))
+    expect(getHomeTemplatePreloadDelay('unlisted/template')).toBe(0)
+  })
+
+  it('limits stylesheet preloads so a large preview catalog cannot monopolize the connection pool', async () => {
+    let active = 0
+    let peak = 0
+    const releases: Array<() => void> = []
+    vi.stubGlobal(
+      'fetch',
+      async () =>
+        new Promise<Response>((resolve) => {
+          active++
+          peak = Math.max(peak, active)
+          releases.push(() => {
+            active--
+            resolve(new Response(''))
+          })
+        })
+    )
+
+    const jobs = ['bilibili/bangumi', 'bilibili/comment', 'bilibili/dynamic/DYNAMIC_TYPE_ARTICLE', 'bilibili/dynamic/DYNAMIC_TYPE_AV'].map(
+      preloadKtrTemplateStylesheet
+    )
+    await vi.waitFor(() => expect(releases).toHaveLength(2))
+    expect(peak).toBe(2)
+
+    for (let index = 0; index < jobs.length; index++) {
+      releases[index]!()
+      if (index + 1 < jobs.length) await vi.waitFor(() => expect(releases).toHaveLength(Math.min(index + 3, jobs.length)))
+    }
+    await Promise.all(jobs)
+    expect(active).toBe(0)
+    expect(peak).toBe(2)
   })
 
   it('uses the avatars package ordered-dither renderer for deterministic avatar vectors', () => {

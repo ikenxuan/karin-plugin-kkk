@@ -77,8 +77,10 @@ export function OrchestratedHome() {
     let cleanup: (() => void) | undefined
     // Prepare SplitText and its measured layout behind the settled fourth shot,
     // not during the user's first wheel input after the cover has disappeared.
+    const homeContentMotion = import('@/lib/home-content-motion')
+    void homeContentMotion.catch(() => {})
     void waitForHomeDrawing(loadProgress, controller.signal)
-      .then(() => Promise.all([import('@/lib/home-content-motion'), document.fonts.ready]))
+      .then(() => Promise.all([homeContentMotion, document.fonts.ready]))
       .then(([module]) => {
         if (disposed) return
         cleanup = module.createHomeContentMotion(root, scrollSource, () => loadProgress?.getInteractionSnapshot().logoInteractive ?? true)

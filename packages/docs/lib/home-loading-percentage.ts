@@ -10,12 +10,18 @@ export interface HomeLoadingPercentageImage {
 const ENTRANCE_START_MS = 500
 const ENTRANCE_DURATION_MS = 720
 const PERSPECTIVE = 800
+export const HOME_LOADING_PERCENTAGE_BACK_OUT = 0.9
 
-/** Exact GSAP back.out(1.7), on the same clock as the fourth camera. */
+/** A compact GSAP back.out rebound on the same clock as the fourth camera. */
 export function getHomeLoadingPercentageFrame(fourthElapsedMs: number) {
   const elapsed = Number.isFinite(fourthElapsedMs) ? Math.max(0, fourthElapsedMs - ENTRANCE_START_MS) : 0
   const time = Math.min(1, elapsed / ENTRANCE_DURATION_MS)
-  const eased = time === 1 ? 1 : 1 + 2.7 * (time - 1) ** 3 + 1.7 * (time - 1) ** 2
+  const eased =
+    time === 0
+      ? 0
+      : time === 1
+        ? 1
+        : 1 + (HOME_LOADING_PERCENTAGE_BACK_OUT + 1) * (time - 1) ** 3 + HOME_LOADING_PERCENTAGE_BACK_OUT * (time - 1) ** 2
   return {
     visible: fourthElapsedMs > ENTRANCE_START_MS,
     complete: time === 1,
@@ -89,30 +95,12 @@ export function drawHomeLoadingPercentage(
     const sin = Math.sin(angle)
     const cos = Math.cos(angle)
     const translate = (height * pose.yPercent) / 100
-    const project = (sourceY: number) => {
-      const y = sourceY / image.dpr - padding - height
-      const scale = PERSPECTIVE / (PERSPECTIVE - y * sin)
-      return { scale, y: originY - height / 2 + (height / 2 + translate + y * cos) * scale }
-    }
-    // Horizontal one-CSS-pixel strips preserve the perspective and the full bitmap resolution.
-    for (let sourceY = 0; sourceY < bitmap.height; sourceY += image.dpr) {
-      const sourceHeight = Math.min(image.dpr, bitmap.height - sourceY)
-      const top = project(sourceY)
-      const end = project(sourceY + sourceHeight)
-      if (end.y <= top.y) continue
-      const scale = (top.scale + end.scale) / 2
-      context.drawImage(
-        bitmap,
-        0,
-        sourceY,
-        bitmap.width,
-        sourceHeight,
-        originX + left * scale,
-        top.y,
-        (bitmap.width / image.dpr) * scale,
-        end.y - top.y + 0.01
-      )
-    }
+    const centreY = -(height / 2 + padding)
+    const perspectiveScale = PERSPECTIVE / (PERSPECTIVE - centreY * sin)
+    // Treat the number as one plane. Per-pixel strips overlap during the X flip and create a translucent duplicate.
+    context.translate(originX, originY - height / 2)
+    context.scale(perspectiveScale, perspectiveScale * cos)
+    context.drawImage(bitmap, left, -height / 2 - padding + translate, bitmap.width / image.dpr, bitmap.height / image.dpr)
   }
   context.restore()
 }

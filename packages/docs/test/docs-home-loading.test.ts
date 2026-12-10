@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { HOME_GROUND, HOME_GROUND_NORMAL_PARTS } from '../lib/home-ground'
 import {
   createHomeLoadProgress,
   createHomeLoadingHandoff,
   fetchHomeAsset,
   fetchHomeAssetChunks,
   canPrepareHomeGallery,
+  clearHomeAssetRequestCache,
+  getHomeLogoEntranceIgnition,
   getHomeLogoEntranceGlow,
   getHomeLogoTransitionShake,
   getHomeLogoFlightTarget,
@@ -16,13 +19,17 @@ import {
   getHomeRevealTime,
   hideHomeScrollbar,
   shouldRenderHomeScene,
+  preloadHomeWorldAssets,
   waitForHomeDrawing,
   HOME_WORLD_ASSETS
 } from '../lib/home-loading'
 import { getHomeReferenceIntroPose, HOME_REFERENCE_INTRO_DURATION } from '../lib/home-reference-intro'
 import { createScrollLock } from '../lib/scroll-lock'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  clearHomeAssetRequestCache()
+  vi.unstubAllGlobals()
+})
 
 describe('homepage loading readiness', () => {
   it('does not release interaction until the content motion has been prepared alongside the gallery', () => {
@@ -242,6 +249,30 @@ describe('real asset byte progress', () => {
       })
     ).rejects.toMatchObject({ name: 'AbortError' })
     expect(progress).toEqual([0])
+  })
+})
+
+describe('early scene network preloading', () => {
+  it('downloads scene assets during the logo storyboard and reuses responses when WebGL starts loading textures', async () => {
+    const requested: string[] = []
+    vi.stubGlobal('fetch', async (path: string) => {
+      requested.push(path)
+      return new Response(new Uint8Array([1]), { headers: { 'content-length': '1' } })
+    })
+    const load = createHomeLoadProgress()
+    const signal = new AbortController().signal
+
+    await preloadHomeWorldAssets(load, signal)
+
+    expect(load.isDrawingComplete()).toBe(false)
+    expect(load.getSnapshot().progress).toBeGreaterThan(0)
+    expect(new Set(requested)).toEqual(
+      new Set([...HOME_WORLD_ASSETS.filter((path) => path !== HOME_GROUND.normal), ...HOME_GROUND_NORMAL_PARTS.map(({ asset }) => asset)])
+    )
+
+    const colorAsset = HOME_WORLD_ASSETS[0]!
+    await fetchHomeAsset(colorAsset, { signal, onProgress: () => {} })
+    expect(requested.filter((path) => path === colorAsset)).toHaveLength(1)
   })
 })
 
@@ -485,8 +516,12 @@ describe('logo hand-off into the pre-rendered world', () => {
   })
 
   it('ignites the model before the world instead of revealing both through a black overlay', () => {
+    expect(getHomeLogoEntranceIgnition(0)).toBe(0)
+    expect(getHomeLogoEntranceIgnition(0.07)).toBeCloseTo(0.5)
+    expect(getHomeLogoEntranceIgnition(0.14)).toBe(1)
     expect(getHomeLogoEntranceGlow(0)).toBe(0)
-    expect(getHomeLogoEntranceGlow(0.06)).toBeGreaterThan(0.9)
+    expect(getHomeLogoEntranceGlow(0.07)).toBeGreaterThan(0.4)
+    expect(getHomeLogoEntranceGlow(0.14)).toBeGreaterThan(0.9)
     expect(getHomeLogoEntranceGlow(0.72)).toBeLessThan(getHomeLogoEntranceGlow(0.4))
     expect(getHomeLogoEntranceGlow(1)).toBe(0)
     expect(getHomeSceneRevealProgress(0)).toBe(0)

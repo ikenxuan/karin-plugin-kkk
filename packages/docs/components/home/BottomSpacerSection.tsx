@@ -246,10 +246,17 @@ export function BottomSpacerSection() {
             <span className="basis-full text-[12px] tracking-[0.04em] text-white/50">点击命令复制，或在 Karin WebUI 插件市场安装</span>
             <Link
               href="/docs/guide/quick-start"
-              className="inline-flex min-h-12 touch-manipulation items-center justify-center gap-3 rounded-full bg-[#f4f2ed] px-6 text-[15px] font-semibold leading-none tracking-[0.02em] text-[#0a0a0a] transition-[transform,background-color] duration-200 hover:bg-white [@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white motion-reduce:transform-none motion-reduce:transition-none md:min-h-14 md:px-7 md:text-base"
+              className="group inline-flex min-h-12 touch-manipulation items-center justify-center gap-3 rounded-full bg-[#f4f2ed] px-6 text-[15px] font-semibold leading-none tracking-[0.02em] text-[#0a0a0a] transition-[translate,scale,background-color,filter] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white [@media(hover:hover)_and_(pointer:fine)]:hover:scale-[1.015] [@media(hover:hover)_and_(pointer:fine)]:hover:drop-shadow-[0_6px_18px_rgba(244,242,237,0.16)] active:translate-y-0.5 active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white motion-reduce:translate-y-0 motion-reduce:scale-100 motion-reduce:transition-none md:min-h-14 md:px-7 md:text-base"
             >
               <span>安装文档</span>
-              <svg className="size-4" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+              <svg
+                className="size-4 transition-[translate] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-y-0.5 motion-reduce:transition-none"
+                viewBox="0 0 12 12"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                aria-hidden="true"
+              >
                 <path d="m3 9 6-6M4 3h5v5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </Link>
@@ -257,10 +264,17 @@ export function BottomSpacerSection() {
               href="https://github.com/ikenxuan/karin-plugin-kkk"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-12 touch-manipulation items-center justify-center gap-3 rounded-full border border-white/28 bg-white/[0.04] px-6 text-[15px] font-semibold leading-none tracking-[0.02em] text-white transition-[transform,border-color,background-color] duration-200 hover:border-white/50 hover:bg-white/[0.1] [@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white motion-reduce:transform-none motion-reduce:transition-none md:min-h-14 md:px-7 md:text-base"
+              className="group inline-flex min-h-12 touch-manipulation items-center justify-center gap-3 rounded-full border border-white/28 bg-white/[0.04] px-6 text-[15px] font-semibold leading-none tracking-[0.02em] text-white transition-[translate,scale,border-color,background-color,filter] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:hover:border-white/50 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/[0.1] [@media(hover:hover)_and_(pointer:fine)]:hover:scale-[1.015] [@media(hover:hover)_and_(pointer:fine)]:hover:drop-shadow-[0_6px_20px_rgba(255,255,255,0.12)] active:translate-y-0.5 active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white motion-reduce:translate-y-0 motion-reduce:scale-100 motion-reduce:transition-none md:min-h-14 md:px-7 md:text-base"
             >
               <span>GitHub</span>
-              <svg className="size-4" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+              <svg
+                className="size-4 transition-[translate] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-y-0.5 motion-reduce:transition-none"
+                viewBox="0 0 12 12"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                aria-hidden="true"
+              >
                 <path d="m3 9 6-6M4 3h5v5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </a>

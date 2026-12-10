@@ -1,10 +1,63 @@
-import { getHomeTemplatePreviewFilename } from './home-data'
+import { getHomeTemplatePreviewFilename, SHOWCASE_ITEMS } from './home-data'
 import { createHomeMediaPageSeed, randomizeHomeTemplateMediaMarkup } from './home-generated-media'
 
 const previewCache = new Map<string, Promise<string>>()
 const sourceCache = new Map<string, Promise<string>>()
+const stylesheetCache = new Map<string, Promise<void>>()
+const preloadedFonts = new Set<string>()
+const stylesheetPreloadWaiters: (() => void)[] = []
+let activeStylesheetPreloads = 0
 const MEDIA_PAGE_SEED_KEY = 'home-template-media-seed'
+const HOME_TEMPLATE_PRELOAD_INTERVAL_MS = 300
 let mediaPageSeed: string | undefined
+let homeTemplatePreloadStartedAt: number | undefined
+
+const HOME_TEMPLATE_PRELOAD_ROUTES = [...SHOWCASE_ITEMS.map(({ templateRoute }) => templateRoute), 'other/help']
+
+/** Stagger the featured templates in their reading order so useful network work spans scene preparation. */
+export function getHomeTemplatePreloadDelay(route: string) {
+  const index = HOME_TEMPLATE_PRELOAD_ROUTES.indexOf(route)
+  return index < 0 ? 0 : index * HOME_TEMPLATE_PRELOAD_INTERVAL_MS
+}
+
+async function waitForHomeTemplatePreloadWindow(route: string) {
+  if (typeof window === 'undefined' || typeof performance === 'undefined') return
+  const now = performance.now()
+  homeTemplatePreloadStartedAt ??= now
+  const remaining = homeTemplatePreloadStartedAt + getHomeTemplatePreloadDelay(route) - now
+  if (remaining > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, remaining))
+}
+
+const withStylesheetPreloadSlot = async <T>(task: () => Promise<T>) => {
+  if (activeStylesheetPreloads >= 2) await new Promise<void>((resolve) => stylesheetPreloadWaiters.push(resolve))
+  else activeStylesheetPreloads++
+  try {
+    return await task()
+  } finally {
+    const next = stylesheetPreloadWaiters.shift()
+    if (next) next()
+    else activeStylesheetPreloads--
+  }
+}
+
+export function getHomeTemplateFontUrls(stylesheet: string) {
+  return [...new Set([...stylesheet.matchAll(/url\((['"]?)([^'")]+\.woff2(?:\?[^'")]*)?)\1\)/gi)].map((match) => match[2]!))]
+}
+
+function preloadHomeTemplateFonts(stylesheet: string) {
+  if (typeof document === 'undefined') return
+  for (const source of getHomeTemplateFontUrls(stylesheet)) {
+    const font = new URL(source, window.location.href)
+    if (font.origin !== window.location.origin || preloadedFonts.has(font.href)) continue
+    preloadedFonts.add(font.href)
+    const link = document.createElement('link')
+    link.rel = 'prefetch'
+    link.as = 'font'
+    link.href = font.href
+    link.crossOrigin = 'anonymous'
+    document.head.appendChild(link)
+  }
+}
 
 function getMediaPageSeed() {
   if (mediaPageSeed) return mediaPageSeed
@@ -38,6 +91,25 @@ export function getHomeTemplateStylesheet(route: string) {
     : `/home-template-previews/${getHomeTemplatePreviewFilename(route, 'dark').replace(/\.html$/, '.css')}`
 }
 
+/** Download the exact stylesheet and font subsets a preview will need without mounting/layouting its iframe. */
+export function preloadKtrTemplateStylesheet(route: string) {
+  const href = getHomeTemplateStylesheet(route)
+  const cached = stylesheetCache.get(href)
+  if (cached) return cached
+
+  const pending = withStylesheetPreloadSlot(async () => {
+    await waitForHomeTemplatePreloadWindow(route)
+    const response = await fetch(href, { credentials: 'same-origin' })
+    if (!response.ok) throw new Error(`KTR 样式预加载失败 (${response.status})`)
+    preloadHomeTemplateFonts(await response.text())
+  })
+  stylesheetCache.set(href, pending)
+  void pending.catch(() => {
+    if (stylesheetCache.get(href) === pending) stylesheetCache.delete(href)
+  })
+  return pending
+}
+
 /** Start sandboxed KTR work several screens ahead so a fast wheel never outruns its preview. */
 export function getHomeTemplatePreloadRootMargin(viewportHeight: number) {
   const height = Number.isFinite(viewportHeight) ? Math.max(0, viewportHeight) : 0
@@ -46,11 +118,13 @@ export function getHomeTemplatePreloadRootMargin(viewportHeight: number) {
 
 /** Download during the opening drawings without generating artwork or laying out a template. */
 export function preloadKtrTemplateMarkup(route: string, theme: 'light' | 'dark') {
+  void preloadKtrTemplateStylesheet(route).catch(() => {})
   const key = `${route}:${theme}`
   const cached = sourceCache.get(key)
   if (cached) return cached
 
-  const pending = fetch(`/home-template-previews/${getHomeTemplatePreviewFilename(route, theme)}`).then(async (response) => {
+  const pending = waitForHomeTemplatePreloadWindow(route).then(async () => {
+    const response = await fetch(`/home-template-previews/${getHomeTemplatePreviewFilename(route, theme)}`)
     if (response.ok) return response.text()
     const fallback = await fetch(`/api/home-template?${new URLSearchParams({ route, theme })}`)
     if (!fallback.ok) throw new Error(`KTR 模板加载失败 (${fallback.status})`)
@@ -76,4 +150,5 @@ export function loadKtrTemplateMarkup(route: string, theme: 'light' | 'dark') {
 export function evictKtrTemplateMarkup(route: string, theme: 'light' | 'dark') {
   previewCache.delete(`${route}:${theme}`)
   sourceCache.delete(`${route}:${theme}`)
+  stylesheetCache.delete(getHomeTemplateStylesheet(route))
 }

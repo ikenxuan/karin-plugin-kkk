@@ -76,6 +76,15 @@ describe('docs homepage KTR showcase', () => {
     }
   })
 
+  it('starts loading homepage copy motion while the four-shot loader is still drawing', () => {
+    const orchestratedHome = readFileSync(new URL('../components/home/OrchestratedHome.tsx', import.meta.url), 'utf8')
+    const preload = orchestratedHome.indexOf("const homeContentMotion = import('@/lib/home-content-motion')")
+    const drawingGate = orchestratedHome.indexOf('waitForHomeDrawing(loadProgress, controller.signal)')
+
+    expect(preload).toBeGreaterThanOrEqual(0)
+    expect(preload).toBeLessThan(drawingGate)
+  })
+
   it('keeps measured native heights for short templates so they never reserve phantom scroll distance', () => {
     const byRoute = new Map(SHOWCASE_ITEMS.map((item) => [item.templateRoute, item.templateHeight]))
 
@@ -256,6 +265,11 @@ describe('docs homepage KTR showcase', () => {
     expect(footer).toContain('href="https://github.com/ikenxuan/karin-plugin-kkk"')
     expect(footer).toContain('rounded-full bg-[#f4f2ed]')
     expect(footer).toContain('rounded-full border border-white/28')
+    expect(footer.match(/transition-\[translate,[^\]]+\]/g)).toHaveLength(2)
+    expect(footer.match(/[@]media\(hover:hover\)_and_\(pointer:fine\)\]:group-hover:translate-x-0\.5/g)).toHaveLength(2)
+    expect(footer.match(/hover:drop-shadow-\[0_6px_/g)).toHaveLength(2)
+    expect(footer).toContain('active:scale-[0.985]')
+    expect(footer.match(/motion-reduce:translate-y-0/g)).toHaveLength(2)
     expect(footer).toContain('href="/changelog"')
   })
 
@@ -363,6 +377,7 @@ describe('docs homepage KTR showcase', () => {
     const canvas = readFileSync(new URL('../components/home/HomeGalleryCanvas.tsx', import.meta.url), 'utf8')
     const preview = readFileSync(new URL('../components/home/KtrTemplatePreview.tsx', import.meta.url), 'utf8')
     const raster = readFileSync(new URL('../lib/home-ktr-texture.ts', import.meta.url), 'utf8')
+    const experience = readFileSync(new URL('../components/home/HomeExperience.tsx', import.meta.url), 'utf8')
 
     const home = readFileSync(new URL('../components/home/OrchestratedHome.tsx', import.meta.url), 'utf8')
     expect(home).toContain('<HomeGalleryCanvas rootRef={mainRef} />')
@@ -387,6 +402,8 @@ describe('docs homepage KTR showcase', () => {
     expect(raster).toContain('context.getImageData(0, 0, 1, 1)')
     expect(raster).not.toContain('html2canvas')
     expect(raster).not.toContain('window.requestIdleCallback(() => resolve(), { timeout: 250 })')
+    expect(experience).toContain('preloadHomeWorldAssets(progress, controller.signal)')
+    expect(experience).toContain('clearHomeAssetRequestCache()')
   })
 
   it('captures the focus animation ref for effect cleanup', () => {

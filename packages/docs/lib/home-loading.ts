@@ -1,4 +1,4 @@
-import { HOME_GROUND } from './home-ground'
+import { HOME_GROUND, HOME_GROUND_NORMAL_PARTS } from './home-ground'
 import { getHomeReferenceIntroPose } from './home-reference-intro'
 import { HOME_SKY } from './home-sky'
 
@@ -45,6 +45,8 @@ export const HOME_WORLD_ASSETS = [
   HOME_SKY.hazeAsset,
   ...HOME_TEXTURE_DECODER_ASSETS
 ] as const
+
+const homeAssetRequests = new Map<string, Promise<Blob>>()
 
 interface HomeLoadSnapshot {
   progress: number
@@ -278,8 +280,7 @@ interface HomeAssetFetchOptions {
   onProgress: (loaded: number, total: number | null) => void
 }
 
-/** TextureLoader cannot report byte progress. Fetch once, then decode the resulting local blob. */
-export async function fetchHomeAsset(path: string, { signal, onProgress }: HomeAssetFetchOptions): Promise<Blob> {
+async function downloadHomeAsset(path: string, { signal, onProgress }: HomeAssetFetchOptions): Promise<Blob> {
   const response = await fetch(path, { signal })
   if (!response.ok) throw new Error(`Scene asset ${response.status}: ${path}`)
   signal.throwIfAborted()
@@ -312,6 +313,85 @@ export async function fetchHomeAsset(path: string, { signal, onProgress }: HomeA
     if (signal.aborted) await reader.cancel().catch(() => {})
     reader.releaseLock()
   }
+}
+
+function getHomeAssetRequest(path: string, options: HomeAssetFetchOptions) {
+  const existing = homeAssetRequests.get(path)
+  if (existing) return existing
+
+  const pending = downloadHomeAsset(path, options)
+  homeAssetRequests.set(path, pending)
+  void pending.catch(() => {
+    if (homeAssetRequests.get(path) === pending) homeAssetRequests.delete(path)
+  })
+  return pending
+}
+
+/** Let the later texture decoder consume bytes fetched while the opening logo is being drawn. */
+export function preloadHomeAsset(path: string, options: HomeAssetFetchOptions) {
+  return getHomeAssetRequest(path, options)
+}
+
+/** TextureLoader cannot report byte progress. Fetch once, then decode the resulting local blob. */
+export async function fetchHomeAsset(path: string, options: HomeAssetFetchOptions): Promise<Blob> {
+  const pending = getHomeAssetRequest(path, options)
+  try {
+    const blob = await pending
+    if (homeAssetRequests.get(path) === pending) homeAssetRequests.delete(path)
+    options.signal.throwIfAborted()
+    return blob
+  } catch (error) {
+    if (homeAssetRequests.get(path) === pending) homeAssetRequests.delete(path)
+    throw error
+  }
+}
+
+/** Drop fetched blobs when the homepage is left before WebGL gets a chance to consume them. */
+export function clearHomeAssetRequestCache() {
+  homeAssetRequests.clear()
+}
+
+/** Fetch all world bytes early; decoding and GPU uploads remain controlled by the scene preparation queues. */
+export async function preloadHomeWorldAssets(progress: HomeLoadProgress | undefined, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const normalPartProgress = HOME_GROUND_NORMAL_PARTS.map(() => 0)
+  const normalPartsBytes = HOME_GROUND_NORMAL_PARTS.reduce((sum, part) => sum + part.bytes, 0)
+  const tasks = [
+    ...HOME_WORLD_ASSETS.filter((path) => path !== HOME_GROUND.normal).map(
+      (path) => () => preloadHomeAsset(path, { signal, onProgress: (loaded, total) => progress?.assetProgress(path, loaded, total) })
+    ),
+    ...HOME_GROUND_NORMAL_PARTS.map(
+      (part, index) => () =>
+        preloadHomeAsset(part.asset, {
+          signal,
+          onProgress(loaded) {
+            normalPartProgress[index] = Math.min(part.bytes, Math.max(normalPartProgress[index]!, loaded))
+            progress?.assetProgress(
+              HOME_GROUND.normal,
+              normalPartProgress.reduce((sum, bytes) => sum + bytes, 0),
+              normalPartsBytes
+            )
+          }
+        })
+    )
+  ]
+
+  let next = 0
+  const worker = async () => {
+    while (next < tasks.length) {
+      signal.throwIfAborted()
+      const task = tasks[next++]!
+      try {
+        await task()
+      } catch {
+        // Let the texture loader retry failed requests once it begins decoding the scene.
+        signal.throwIfAborted()
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(8, tasks.length) }, worker))
+  signal.throwIfAborted()
 }
 
 /** Large cache entries are often discarded by Chromium. Reassemble identical KTX bytes from small immutable entries. */
@@ -374,8 +454,11 @@ const smoothStep = (start: number, end: number, progress: number) => {
 /** Let the 3D logo flare before ambient sky and terrain rise out of the dark. */
 export const getHomeSceneRevealProgress = (progress: number) => smoothStep(0, 0.5, progress)
 
+/** Match the calibrated 2D stroke at the cut, then gradually reveal the 3D material and its real bloom. */
+export const getHomeLogoEntranceIgnition = (progress: number) => smoothStep(0, 0.14, progress)
+
 /** The arriving mark ignites first; its peak becomes a real diffuse terrain light and bloom source. */
-export const getHomeLogoEntranceGlow = (progress: number) => smoothStep(0, 0.06, progress) * (1 - smoothStep(0.24, 0.98, progress))
+export const getHomeLogoEntranceGlow = (progress: number) => smoothStep(0, 0.14, progress) * (1 - smoothStep(0.24, 0.98, progress))
 
 /** Apply one shared entrance value to the 2D loader pose and the matching 3D scene pose. */
 export function getHomeLogoFlightPose(progress: number, target: { x: number; y: number; scale: number }, launch = { y: 0, scale: 1 }) {

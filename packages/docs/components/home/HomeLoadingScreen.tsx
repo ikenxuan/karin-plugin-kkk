@@ -15,7 +15,7 @@ import {
   HOME_LOGO_3D_SHAKE_DURATION
 } from '@/lib/home-loading'
 import type { HomeLoadProgress } from '@/lib/home-loading'
-import { createHomeLoadingPercentageRasterizer } from '@/lib/home-loading-percentage'
+import { createHomeLoadingPercentageRasterizer, HOME_LOADING_PERCENTAGE_BACK_OUT } from '@/lib/home-loading-percentage'
 import {
   createHomeLoadingStoryboard,
   getHomeLoadingShotFrame,
@@ -103,7 +103,7 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
         rotationX: 0,
         autoAlpha: 1,
         duration: reducedMotion ? 0.12 : 0.72,
-        ease: reducedMotion ? 'none' : 'back.out(1.7)',
+        ease: reducedMotion ? 'none' : `back.out(${HOME_LOADING_PERCENTAGE_BACK_OUT})`,
         paused: true
       }
     )

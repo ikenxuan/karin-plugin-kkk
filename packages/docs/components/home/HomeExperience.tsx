@@ -1,10 +1,16 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 
 import { useScrollLock } from '@/components/lenis-provider'
-import { createHomeLoadProgress, hideHomeScrollbar, resetHomeScrollOnEntry } from '@/lib/home-loading'
+import {
+  clearHomeAssetRequestCache,
+  createHomeLoadProgress,
+  hideHomeScrollbar,
+  preloadHomeWorldAssets,
+  resetHomeScrollOnEntry
+} from '@/lib/home-loading'
 import type { HomeCursorMode, HomeLoadProgress } from '@/lib/home-loading'
 
 import { HomeLoadingScreen } from './HomeLoadingScreen'
@@ -21,11 +27,33 @@ export function HomeExperience({ children }: { children: ReactNode }) {
   const scrollLock = useScrollLock()
   const [progress] = useState(() => createHomeLoadProgress({ waitForGallery: true, waitForContent: true }))
   const [loading, setLoading] = useState(true)
+  const assetPreloadRef = useRef<{ controller?: AbortController; cancelTimer?: ReturnType<typeof setTimeout> }>({})
   const interaction = useSyncExternalStore(progress.subscribe, progress.getInteractionSnapshot, progress.getInteractionSnapshot)
   const scrollLocked = loading && !interaction.logoInteractive
   const finishLoading = useCallback(() => setLoading(false), [])
 
   useLayoutEffect(() => resetHomeScrollOnEntry(window.location.pathname, window.history, (x, y) => window.scrollTo(x, y)), [])
+
+  useLayoutEffect(() => {
+    const preload = assetPreloadRef.current
+    if (preload.cancelTimer) clearTimeout(preload.cancelTimer)
+    if (!preload.controller || preload.controller.signal.aborted) {
+      const controller = new AbortController()
+      preload.controller = controller
+      void preloadHomeWorldAssets(progress, controller.signal).catch(() => {})
+    }
+
+    return () => {
+      const controller = preload.controller
+      preload.cancelTimer = setTimeout(() => {
+        if (preload.controller !== controller) return
+        controller?.abort()
+        clearHomeAssetRequestCache()
+        preload.controller = undefined
+        preload.cancelTimer = undefined
+      }, 0)
+    }
+  }, [progress])
 
   useEffect(() => hideHomeScrollbar(document.documentElement.style), [])
 

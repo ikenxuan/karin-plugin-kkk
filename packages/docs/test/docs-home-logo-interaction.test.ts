@@ -321,6 +321,7 @@ describe('reference atmosphere, particle exit and solid logo', () => {
     const material = world.slice(world.indexOf('const logoMat'), world.indexOf('for (const shape'))
     expect(material).toContain('transparent: false')
     expect(material).toContain('depthWrite: true')
+    expect(material).toContain('color = mix(vec3(1.34, 1.34, 1.27), color, uIgnition)')
     expect(material).toContain('gl_FragColor = vec4(color * uFade, 1.0)')
     expect(world).not.toContain('focus-visible:ring')
   })
