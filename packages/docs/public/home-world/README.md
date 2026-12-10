@@ -2,6 +2,8 @@
 
 首页使用用户提供的 Poly Haven `rogland_clear_night_8k.hdr` 和 `rocks_ground_06` 8K 材质包。原始文件保持不变；网页加载 AVIF、原始粗糙度 JPEG、KTX2 分块和 WebP，不直接下载 HDR、EXR、Blender 文件或 8K 位移 PNG。旧材质已移出 public，避免继续随站点部署。
 
+场景二进制资源由 Git LFS 管理。克隆仓库前请安装 Git LFS 并运行一次 `git lfs install`；正常 `git clone` 会自动下载资源。若克隆时跳过了 LFS 下载，可在仓库根目录运行 `git lfs pull`。仓库的 pre-push hook 会在推送 Git 提交前自动上传新增的 LFS 对象。
+
 ## Rogland 银河夜空
 
 原 HDR 为 **8192 × 4096、114,842,136 字节**。保留上方 3/8、8192 × 1536 的原生天空像素，去除照片中的山体、房屋与地面。底部边缘延拓到 8192 × 2048，使 GPU 压缩和完整 mip 链使用二次幂尺寸；没有将天空缩成低分辨率背景。
