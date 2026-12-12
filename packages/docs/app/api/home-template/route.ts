@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { KTR_TEMPLATE_ROUTES } from '@/lib/home-data'
+import { getHomeTemplateCacheControl } from '@/lib/home-ktr-document'
 
 const allowedRoutes = new Set(KTR_TEMPLATE_ROUTES.map(({ route }) => route))
 
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
     return new Response(html, {
       headers: {
         'content-type': 'text/html; charset=utf-8',
-        'cache-control': 'public, max-age=3600, stale-while-revalidate=86400',
+        'cache-control': getHomeTemplateCacheControl(process.env.NODE_ENV === 'development'),
         'x-content-type-options': 'nosniff'
       }
     })

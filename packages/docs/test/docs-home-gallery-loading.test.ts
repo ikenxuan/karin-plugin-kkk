@@ -70,12 +70,12 @@ describe('gallery preparation while scrolling quickly', () => {
     }
   })
 
-  it('gives generated preview styles and fonts a short dev cache and a reusable production cache', () => {
+  it('disables the dev cache for generated previews and reuses production assets', () => {
     const getCacheControl = (document as typeof document & { getHomeTemplateCacheControl?: (isDevelopment: boolean) => string })
       .getHomeTemplateCacheControl
     expect(getCacheControl).toBeTypeOf('function')
     if (!getCacheControl) return
-    expect(getCacheControl(true)).toBe('public, max-age=60, stale-while-revalidate=300')
+    expect(getCacheControl(true)).toBe('no-store')
     expect(getCacheControl(false)).toBe('public, max-age=3600, stale-while-revalidate=86400')
   })
 

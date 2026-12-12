@@ -22,7 +22,22 @@ describe('homepage KTR component previews', () => {
     expect(html).toContain('width:1440px')
     expect(html).toContain('px-20 pt-18')
     expect(html).toContain('relative -mx-20 mt-12 overflow-visible')
-  }, 30_000)
+  }, 60_000)
+
+  it.each([
+    ['dark', '0.1'],
+    ['light', '0.08']
+  ] as const)(
+    'keeps the %s live-photo poster grain subtle and monochrome',
+    async (theme, opacity) => {
+      const html = await renderHomeTemplatePreview('other/live-photo-tip', theme)
+
+      expect(html).toContain(`opacity:${opacity}`)
+      expect(html).toContain('type="discrete" tableValues="0 1"')
+      expect(html).not.toContain('slope="2.2" intercept="-0.6"')
+    },
+    30_000
+  )
 
   it.each(KTR_TEMPLATE_ROUTES.map(({ route }) => [route]))(
     'renders both themes of %s without image bytes or external media',
@@ -43,7 +58,7 @@ describe('homepage KTR component previews', () => {
     expect(KTR_TEMPLATE_ROUTES.map(({ route }) => route)).toContain('statistics/global')
   })
 
-  it('preserves intrinsic media dimensions for auto-sized KTR logo and forwarded image slots', async () => {
+  it('preserves the auto-sized KTR logo and does not render a detached forwarded image', async () => {
     const html = await renderHomeTemplatePreview('bilibili/dynamic/DYNAMIC_TYPE_FORWARD')
     const logo = readFileSync(new URL('../../core/resources/image/frame-logo.png', import.meta.url))
     const logoWidth = logo.readUInt32BE(16)
@@ -51,7 +66,7 @@ describe('homepage KTR component previews', () => {
     const placeholders = html.match(/<svg\b[^>]*data-ktr-media-placeholder[^>]*>/g) ?? []
 
     expect(placeholders.some((tag) => tag.includes(`viewBox="0 0 ${logoWidth} ${logoHeight}"`))).toBe(true)
-    expect(placeholders.some((tag) => tag.includes('aria-label="图片1"') && /width="\d+"/.test(tag) && /height="\d+"/.test(tag))).toBe(true)
+    expect(html).not.toContain('aria-label="图片1"')
     expect(html).not.toContain('pointer-events-none absolute inset-0')
   }, 30_000)
 

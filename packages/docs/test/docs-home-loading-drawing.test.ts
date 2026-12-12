@@ -1,19 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { drawHomeLoadingPercentage, getHomeLoadingPercentageFrame, HOME_LOADING_PERCENTAGE_BACK_OUT } from '../lib/home-loading-percentage'
+import { getHomeLoadingPercentageFrame, HOME_LOADING_PERCENTAGE_BACK_OUT } from '../lib/home-loading-percentage'
 import type { HomeLoadingStoryboardState } from '../lib/home-loading-storyboard'
 import { KKK_LOGO_PATHS } from '../lib/kkk-logo'
 
-// Only the browser drawing/message boundary is doubled. The actual worker,
-// storyboard, camera, path selection and scheduling all execute unchanged.
-async function startDrawing(visible = true, percentage?: object) {
+// Only browser scheduling and the canvas boundary are doubled. The actual
+// worker, storyboard, camera, path selection and scheduling execute unchanged.
+async function startDrawing(visible = true) {
   vi.resetModules()
   let now = 100
+  vi.stubGlobal('performance', { now: () => now })
   let nextFrame = 0
   const frames = new Map<number, (time: number) => void>()
   const messages: Array<{ type: string; state: HomeLoadingStoryboardState }> = []
   const strokes: Array<{ path: string; alpha: number; width: number }> = []
-  const images: unknown[][] = []
   class DrawingPath {
     constructor(readonly path: string) {}
   }
@@ -24,13 +24,7 @@ async function startDrawing(visible = true, percentage?: object) {
     clearRect: vi.fn(),
     translate: vi.fn(),
     scale: vi.fn(),
-    transform: vi.fn(),
-    save: vi.fn(),
-    restore: vi.fn(),
     setLineDash: vi.fn(),
-    drawImage(...args: unknown[]) {
-      images.push(args)
-    },
     stroke(path: DrawingPath) {
       strokes.push({ path: path.path, alpha: this.globalAlpha, width: this.lineWidth })
     }
@@ -50,7 +44,7 @@ async function startDrawing(visible = true, percentage?: object) {
   await import('../lib/home-loading-drawing.worker')
   const windows = Array.from({ length: 3 }, () => ({ start: 0, length: 100, total: 200, cutProgress: 0.7 }))
   scope.onmessage({
-    data: { type: 'init', canvas, visible, viewport: { width: 820, height: 680, logoSize: 178.23 }, windows, dpr: 2, percentage }
+    data: { type: 'init', canvas, visible, viewport: { width: 820, height: 680, logoSize: 178.23 }, windows, dpr: 2 }
   })
   return {
     canvas,
@@ -58,7 +52,6 @@ async function startDrawing(visible = true, percentage?: object) {
     frames,
     messages,
     strokes,
-    images,
     send(data: unknown) {
       scope.onmessage({ data })
     },
@@ -77,18 +70,17 @@ async function startDrawing(visible = true, percentage?: object) {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('off-main-thread loading drawing', () => {
-  it('requests independent CPU raster work instead of competing with the 3D texture upload queue', async () => {
+  it('requests independent CPU drawing instead of competing with the 3D texture upload queue', async () => {
     const drawing = await startDrawing()
     expect(drawing.canvas.getContext).toHaveBeenCalledWith('2d', { willReadFrequently: true })
     expect(drawing.canvas.width).toBe(1640)
     expect(drawing.canvas.height).toBe(1360)
   })
 
-  it('finishes all four shots without resource callbacks, then leaves a crisp centred mark without a perpetual loop', async () => {
+  it('finishes all four shots without resource callbacks, then hands off one crisp centred mark', async () => {
     const drawing = await startDrawing()
     for (let frame = 0; frame < 250 && drawing.tick(); frame++) {}
     expect([...new Set(drawing.messages.map((message) => message.state.shot))]).toEqual([0, 1, 2, 3])
-    expect(drawing.messages).toHaveLength(6)
     expect(drawing.messages.at(-1)).toMatchObject({
       type: 'settled',
       state: { shot: 3, shotProgress: 1, progress: 0, complete: false }
@@ -122,21 +114,8 @@ describe('off-main-thread loading drawing', () => {
     expect(drawing.messages[0]?.state.shot).toBe(0)
   })
 
-  it('draws the percentage on the same worker frame as the pullback, without main-thread animation callbacks', async () => {
-    const bitmap = { width: 264, height: 200, close: vi.fn() }
-    const drawing = await startDrawing(true, { bitmap, width: 128, height: 96, padding: 2, bottom: 48, dpr: 2 })
-    while (drawing.messages.at(-1)?.state.shot !== 3) drawing.tick(10)
-    for (let frame = 0; frame < 49; frame++) drawing.tick(10)
-    expect(drawing.images).toHaveLength(0)
-    for (let frame = 0; frame < 5; frame++) drawing.tick(10)
-    expect(drawing.images.length).toBeGreaterThan(0)
-    expect(drawing.images.every(([image]) => image === bitmap)).toBe(true)
-    expect(drawing.messages.some((message) => message.type === 'settled')).toBe(false)
-  })
-
-  it('keeps the fourth frame until the percentage finishes its rebound before handing the image back to the DOM', async () => {
-    const bitmap = { width: 264, height: 200, close: vi.fn() }
-    const drawing = await startDrawing(true, { bitmap, width: 128, height: 96, padding: 2, bottom: 48, dpr: 2 })
+  it('holds the last camera through the percentage entrance before stopping its worker loop', async () => {
+    const drawing = await startDrawing()
     while (drawing.messages.at(-1)?.state.shot !== 3) drawing.tick(10)
     for (let frame = 0; frame < 100; frame++) drawing.tick(10)
     expect(drawing.messages.some((message) => message.type === 'settled')).toBe(false)
@@ -145,19 +124,10 @@ describe('off-main-thread loading drawing', () => {
     expect(drawing.messages.at(-1)).toMatchObject({ type: 'settled', state: { shot: 3, shotProgress: 1 } })
     expect(drawing.frames.size).toBe(0)
   })
-
-  it('releases the old percentage bitmap when resource progress supplies a new number', async () => {
-    const bitmap = { width: 264, height: 200, close: vi.fn() }
-    const drawing = await startDrawing(true, { bitmap, width: 128, height: 96, padding: 2, bottom: 48, dpr: 2 })
-    const replacement = { width: 264, height: 200, close: vi.fn() }
-    drawing.send({ type: 'percentage', percentage: { bitmap: replacement, width: 128, height: 96, padding: 2, bottom: 48, dpr: 2 } })
-    expect(bitmap.close).toHaveBeenCalledOnce()
-    expect(replacement.close).not.toHaveBeenCalled()
-  })
 })
 
 describe('loading percentage camera and handoff', () => {
-  it('retains the delayed X-axis flip, a compact rebound and a fully settled final pose', () => {
+  it('retains the delayed X-axis flip, compact rebound and fully settled final pose', () => {
     expect(getHomeLoadingPercentageFrame(499).visible).toBe(false)
     const start = getHomeLoadingPercentageFrame(500)
     expect(start).toMatchObject({ opacity: 0, complete: false })
@@ -179,57 +149,5 @@ describe('loading percentage camera and handoff', () => {
     expect(HOME_LOADING_PERCENTAGE_BACK_OUT).toBe(0.9)
     expect(Math.min(...frames.map(({ yPercent }) => yPercent))).toBeGreaterThan(-7)
     expect(Math.max(...frames.map(({ rotationX }) => rotationX))).toBeLessThan(3.5)
-  })
-
-  it('lands the unchanged full-resolution number at its DOM baseline and horizontal centre', () => {
-    const bitmap = { width: 264, height: 200 } as ImageBitmap
-    const calls: unknown[][] = []
-    const context = {
-      globalAlpha: 1,
-      save() {},
-      restore() {},
-      setTransform() {},
-      drawImage(...args: unknown[]) {
-        calls.push(args)
-      }
-    } as unknown as OffscreenCanvasRenderingContext2D
-    drawHomeLoadingPercentage(
-      context,
-      { bitmap, width: 128, height: 96, padding: 2, bottom: 48, dpr: 2 },
-      { width: 820, height: 680 },
-      1220,
-      2
-    )
-    // Content width 128 is centred at x=410; the 2px transparent padding
-    // surrounds a 96px line box whose bottom is 48px above the viewport edge.
-    expect(calls).toEqual([[bitmap, 344, 534, 132, 100]])
-  })
-
-  it('projects the moving percentage as one flat glyph instead of overlapping translucent scan strips', () => {
-    const bitmap = { width: 264, height: 200 } as ImageBitmap
-    const calls: unknown[][] = []
-    const context = {
-      globalAlpha: 1,
-      save() {},
-      restore() {},
-      setTransform() {},
-      translate: vi.fn(),
-      scale: vi.fn(),
-      drawImage(...args: unknown[]) {
-        calls.push(args)
-      }
-    } as unknown as OffscreenCanvasRenderingContext2D
-
-    drawHomeLoadingPercentage(
-      context,
-      { bitmap, width: 128, height: 96, padding: 2, bottom: 48, dpr: 2 },
-      { width: 820, height: 680 },
-      860,
-      2
-    )
-
-    expect(calls).toHaveLength(1)
-    expect(calls[0]?.[0]).toBe(bitmap)
-    expect(context.scale).toHaveBeenCalledOnce()
   })
 })

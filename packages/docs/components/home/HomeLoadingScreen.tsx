@@ -15,7 +15,9 @@ import {
   HOME_LOGO_3D_SHAKE_DURATION
 } from '@/lib/home-loading'
 import type { HomeLoadProgress } from '@/lib/home-loading'
-import { createHomeLoadingPercentageRasterizer, HOME_LOADING_PERCENTAGE_BACK_OUT } from '@/lib/home-loading-percentage'
+import { createHomeLoadingNumberRoll, measureHomeLoadingNumberRoll } from '@/lib/home-loading-number-roll'
+import type { HomeLoadingNumberRollFrame } from '@/lib/home-loading-number-roll'
+import { HOME_LOADING_PERCENTAGE_BACK_OUT } from '@/lib/home-loading-percentage'
 import {
   createHomeLoadingStoryboard,
   getHomeLoadingShotFrame,
@@ -94,7 +96,14 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
     let drawingCanvas: HTMLCanvasElement | undefined
     let drawingState: HomeLoadingStoryboardState | undefined
     let drawingSettled = false
-    let rasterizePercentage: ReturnType<typeof createHomeLoadingPercentageRasterizer> | undefined
+    let percentageRoll: ReturnType<typeof createHomeLoadingNumberRoll> | undefined
+    let percentageRollFrame: HomeLoadingNumberRollFrame | undefined
+    let percentageRollPainted = false
+    const digitColumns = Array.from(percentageValue.querySelectorAll<HTMLElement>('[data-home-loading-wheel-column]')).sort(
+      (a, b) => Number(a.dataset.homeLoadingWheelColumn) - Number(b.dataset.homeLoadingWheelColumn)
+    )
+    const digitRows = digitColumns.map((column) => Array.from(column.children) as HTMLElement[])
+    const percentageSuffix = percentageValue.querySelector<HTMLElement>('[data-home-loading-suffix]')!
     const percentageEntrance = gsap.fromTo(
       percentage,
       { yPercent: reducedMotion ? 0 : 180, rotationX: reducedMotion ? 0 : -88, autoAlpha: 0 },
@@ -108,20 +117,52 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
       }
     )
 
-    const sendPercentageImage = () => {
-      if (!drawingWorker || drawingSettled) return
-      rasterizePercentage ??= createHomeLoadingPercentageRasterizer(percentage)
-      const image = rasterizePercentage(displayedPercent)
-      drawingWorker.postMessage({ type: 'percentage', percentage: image }, [image.bitmap])
+    const createPercentageRoll = () => {
+      const metrics = measureHomeLoadingNumberRoll(percentageValue)
+      percentageRoll = createHomeLoadingNumberRoll({
+        value: displayedPercent < 0 ? 0 : displayedPercent,
+        widths: metrics.widths,
+        suffixWidth: metrics.suffixWidth,
+        gap: metrics.gap,
+        letterSpacing: metrics.letterSpacing,
+        reducedMotion
+      })
+      percentageRollFrame = percentageRoll.sample(performance.now())
+      percentageRollPainted = false
     }
 
-    const paintPercentage = (realProgress: number, switching = false) => {
+    const paintNumberRoll = (now: number) => {
+      if (!percentageRoll || !percentageRollFrame) return
+      percentageRollFrame = percentageRoll.sample(now)
+      const { columns, suffixX } = percentageRollFrame
+      digitColumns.forEach((column, place) => {
+        const wheel = columns[place]!
+        column.style.width = `${wheel.width}px`
+        column.style.opacity = String(wheel.opacity)
+        column.style.transform = `translate3d(${wheel.x}px, 0, 0)`
+        const base = Math.floor(wheel.position)
+        const fraction = wheel.position - base
+        digitRows[place]!.forEach((digit, index) => {
+          const step = index - 1
+          const value = String((((base + step) % 10) + 10) % 10)
+          if (digit.textContent !== value) digit.textContent = value
+          digit.style.transform = `translate(-50%, calc(-50% + ${(step - fraction) * 100}%))`
+        })
+      })
+      percentageSuffix.style.transform = `translate3d(${suffixX}px, 0, 0)`
+      percentageRollPainted = true
+    }
+
+    const paintPercentage = (realProgress: number, switching = false, now = performance.now()) => {
       const percent = getHomeLoadingPercentage(realProgress, switching)
-      if (percent === displayedPercent) return
-      displayedPercent = percent
-      percentageValue.textContent = String(percent)
-      progressElement.setAttribute('aria-valuenow', String(percent))
-      sendPercentageImage()
+      const changed = percent !== displayedPercent
+      if (changed) {
+        displayedPercent = percent
+        percentageRoll?.set(percent, now)
+        percentageRollFrame = percentageRoll?.sample(now)
+        progressElement.setAttribute('aria-valuenow', String(percent))
+      }
+      if (changed || !percentageRollFrame?.settled || !percentageRollPainted) paintNumberRoll(now)
     }
 
     const measureCorners = () => {
@@ -136,7 +177,7 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
       strokeWindows = corners.map((path, index) => getHomeLoadingStrokeWindow(path, index, viewport))
       storyboard.setCutProgress(strokeWindows.map((window) => window.cutProgress))
       paintedShot = -1
-      rasterizePercentage = undefined
+      if (percentageRoll) createPercentageRoll()
       return true
     }
 
@@ -177,10 +218,10 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
       if (percentageStartedAt === undefined && shouldShowHomeLoadingPercentage(state.shot, state.shotProgress, reducedMotion)) {
         percentageStartedAt = now
       }
-      if (percentageStartedAt !== undefined && !drawingWorker) {
+      if (percentageStartedAt !== undefined && percentageEntrance.progress() < 1) {
         percentageEntrance.totalTime(getHomeRevealTime(percentageStartedAt, now, percentageEntrance.duration()), false)
       }
-      paintPercentage(state.progress)
+      paintPercentage(state.progress, false, now)
     }
 
     const prepareWorldLogo = () => {
@@ -199,7 +240,6 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
     const startReveal = (startedAt: number) => {
       revealing = true
       percentageEntrance.pause()
-      paintPercentage(1, true)
       // The fourth shot settles at the exact orthographic origin of the 3D hand-off.
       camera.setAttribute('transform', `translate(${LOGO_CENTER} ${LOGO_CENTER}) scale(1) translate(${-LOGO_CENTER} ${-LOGO_CENTER})`)
       if (reducedMotion || !flightTarget) {
@@ -300,6 +340,14 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
         ? { ...(drawingState ?? latestState), progress: snapshot.progress, complete: drawingSettled && snapshot.ready }
         : storyboard.advance(elapsed, snapshot.progress, snapshot.ready)
       paintStoryboard(state, now)
+      if (snapshot.ready) {
+        paintPercentage(1, true, now)
+        if (!percentageRollFrame?.settled) {
+          frame = requestAnimationFrame(paintProgress)
+          paintingProgress = false
+          return
+        }
+      }
       // Keep full-scene GPU work out of the drawing and the percentage's entrance.
       // This milestone cannot depend on resource readiness: the scene still needs its preparation frames.
       if (state.shot === 3 && state.shotProgress === 1 && percentageEntrance.progress() === 1) progress.finishDrawing()
@@ -317,6 +365,7 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
 
     measureCorners()
     paintStoryboard(latestState)
+    createPercentageRoll()
     if (
       !reducedMotion &&
       typeof OffscreenCanvas !== 'undefined' &&
@@ -344,18 +393,13 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
           root.dataset.shotProgress = data.state.shotProgress.toFixed(4)
           if (data.type === 'settled') {
             drawingSettled = true
-            // The worker finishes both the pullback and the rebound. Transfer only the
-            // final, stationary number to the DOM, never two independently moving surfaces.
             percentageEntrance.progress(1)
-            // Swap identical centred strokes once, ready for the existing 2D/3D flight.
             paintedShot = -1
             paintStoryboard({ ...data.state, progress: progress.getSnapshot().progress })
             logoFace.style.visibility = ''
             drawingCanvas!.style.visibility = 'hidden'
           } else logoFace.style.visibility = 'hidden'
         }
-        rasterizePercentage = createHomeLoadingPercentageRasterizer(percentage)
-        const percentageImage = rasterizePercentage(displayedPercent)
         worker.postMessage(
           {
             type: 'init',
@@ -363,10 +407,9 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
             viewport,
             windows: strokeWindows,
             dpr: window.devicePixelRatio || 1,
-            visible: !document.hidden,
-            percentage: percentageImage
+            visible: !document.hidden
           },
-          [canvas, percentageImage.bitmap]
+          [canvas]
         )
       } catch {
         drawingWorker?.terminate()
@@ -378,7 +421,6 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
       if (revealing) return
       if (!measureCorners()) return
       drawingWorker?.postMessage({ type: 'resize', viewport, windows: strokeWindows, dpr: window.devicePixelRatio || 1 })
-      sendPercentageImage()
       paintStoryboard(latestState)
       if (flightTarget) prepareWorldLogo()
     })
@@ -459,10 +501,22 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
         <div
           ref={percentageRef}
           data-home-loading-percentage
-          className="invisible flex items-baseline gap-1 font-sans text-[clamp(64px,7.5vw,112px)] leading-none font-black tracking-[-0.06em] tabular-nums opacity-0 [transform-origin:50%_100%] [backface-visibility:hidden]"
+          className="invisible flex items-baseline justify-center font-sans text-[clamp(64px,7.5vw,112px)] leading-none font-black tracking-[-0.06em] opacity-0 [transform-origin:50%_100%] [backface-visibility:hidden]"
         >
-          <span ref={percentageValueRef}>0</span>
-          <span className="text-[0.42em] tracking-[-0.03em]">%</span>
+          <span ref={percentageValueRef} className="relative inline-block h-[1em] w-0 shrink-0 gap-1" aria-hidden="true">
+            {[2, 1, 0].map((place) => (
+              <span key={place} data-home-loading-wheel-column={place} className="absolute inset-y-0 left-0 overflow-hidden text-center">
+                {[-1, 0, 1].map((step) => (
+                  <span key={step} className="absolute left-1/2 top-1/2 inline-block w-max tracking-normal will-change-transform">
+                    0
+                  </span>
+                ))}
+              </span>
+            ))}
+            <span data-home-loading-suffix className="absolute left-0 top-[0.5em] text-[0.42em] leading-none tracking-[-0.03em]">
+              %
+            </span>
+          </span>
         </div>
       </div>
       <div

@@ -79,7 +79,7 @@ function getMediaPageSeed() {
 
 /** Browser-cache generated previews briefly in dev and longer between production deployments. */
 export function getHomeTemplateCacheControl(isDevelopment: boolean) {
-  return isDevelopment ? 'public, max-age=60, stale-while-revalidate=300' : 'public, max-age=3600, stale-while-revalidate=86400'
+  return isDevelopment ? 'no-store' : 'public, max-age=3600, stale-while-revalidate=86400'
 }
 
 export const HOME_TEMPLATE_STYLESHEET =
@@ -99,7 +99,10 @@ export function preloadKtrTemplateStylesheet(route: string) {
 
   const pending = withStylesheetPreloadSlot(async () => {
     await waitForHomeTemplatePreloadWindow(route)
-    const response = await fetch(href, { credentials: 'same-origin' })
+    const response = await fetch(href, {
+      credentials: 'same-origin',
+      ...(process.env.NODE_ENV === 'development' ? { cache: 'no-store' as const } : {})
+    })
     if (!response.ok) throw new Error(`KTR 样式预加载失败 (${response.status})`)
     preloadHomeTemplateFonts(await response.text())
   })
@@ -124,6 +127,14 @@ export function preloadKtrTemplateMarkup(route: string, theme: 'light' | 'dark')
   if (cached) return cached
 
   const pending = waitForHomeTemplatePreloadWindow(route).then(async () => {
+    // The public files are a build-time snapshot. In dev they can survive across source edits,
+    // so always use the current KTR renderer instead of silently showing yesterday's mock.
+    if (process.env.NODE_ENV === 'development') {
+      const response = await fetch(`/api/home-template?${new URLSearchParams({ route, theme })}`, { cache: 'no-store' })
+      if (!response.ok) throw new Error(`KTR 模板加载失败 (${response.status})`)
+      return response.text()
+    }
+
     const response = await fetch(`/home-template-previews/${getHomeTemplatePreviewFilename(route, theme)}`)
     if (response.ok) return response.text()
     const fallback = await fetch(`/api/home-template?${new URLSearchParams({ route, theme })}`)

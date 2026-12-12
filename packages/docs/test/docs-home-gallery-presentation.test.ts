@@ -124,7 +124,7 @@ describe('home gallery scroll presentation', () => {
 
     expect(getHomeGalleryReadingTravel(2502, visibleHeight, scale)).toBe(104)
     expect(getHomeGalleryReadingTravel(1284, visibleHeight, scale)).toBe(0)
-    expect(getHomeGalleryReadingTravel(3175, 915 / (622 / 1440), 622 / 1440)).toBe(457)
+    expect(getHomeGalleryReadingTravel(3779, 915 / (622 / 1440), 622 / 1440)).toBe(718)
   })
 
   it('scales the KTR 80px corner radius with the 1440px template width', () => {

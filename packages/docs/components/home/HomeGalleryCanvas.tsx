@@ -624,7 +624,6 @@ export function HomeGalleryCanvas({ rootRef }: { rootRef: RefObject<HTMLElement 
       warmMaterial?.dispose()
       warmTarget?.dispose()
       renderer?.dispose()
-      renderer?.forceContextLoss()
     }
   }, [loadProgress, rootRef, scrollSource])
 

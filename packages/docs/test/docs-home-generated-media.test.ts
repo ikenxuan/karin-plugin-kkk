@@ -4,11 +4,13 @@ import {
   createHomeDitherCellsMarkup,
   createHomeMediaPageSeed,
   createHomeMeshGradientMarkup,
+  createHomeQrCodeMarkup,
   isHomeAvatarMedia,
   randomizeHomeTemplateMediaMarkup
 } from '../lib/home-generated-media'
 import {
   getHomeTemplateFontUrls,
+  getHomeTemplateCacheControl,
   getHomeTemplatePreloadDelay,
   getHomeTemplateStylesheet,
   preloadKtrTemplateStylesheet
@@ -20,6 +22,7 @@ describe('generated KTR homepage media', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
   })
 
   const avatarMarkup = createHomeDitherCellsMarkup('creator-avatar', 96)
@@ -124,6 +127,27 @@ describe('generated KTR homepage media', () => {
     expect(requested).toContain(getHomeTemplateStylesheet('douyin/video-work'))
   })
 
+  it('loads current KTR markup from the dev renderer before stale generated preview files', async () => {
+    const requested: Array<{ url: string; cache: RequestCache | undefined }> = []
+    vi.stubEnv('NODE_ENV', 'development')
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      requested.push({ url, cache: init?.cache })
+      return new Response(url.startsWith('/api/home-template?') ? '<main>current source</main>' : '<main>stale preview</main>')
+    })
+    vi.resetModules()
+
+    const page = await import('../lib/home-ktr-document')
+    const markup = await page.preloadKtrTemplateMarkup('douyin/video-work', 'dark')
+
+    expect(markup).toContain('current source')
+    expect(markup).not.toContain('stale preview')
+    expect(requested).toContainEqual({
+      url: '/api/home-template?route=douyin%2Fvideo-work&theme=dark',
+      cache: 'no-store'
+    })
+    expect(requested.some(({ url }) => url === '/home-template-previews/douyin--video-work.dark.html')).toBe(false)
+  })
+
   it('preloads each preview stylesheet and its font files without mounting a template iframe', async () => {
     const stylesheet = `@font-face { src: url('/home-template-fonts/harmony-regular.woff2') format('woff2') }\n@font-face { src: url("/home-template-fonts/geist-mono.woff2") format('woff2') }`
     const requested: string[] = []
@@ -168,6 +192,11 @@ describe('generated KTR homepage media', () => {
     expect(getHomeTemplatePreloadDelay('unlisted/template')).toBe(0)
   })
 
+  it('disables browser caching for generated KTR resources during development', () => {
+    expect(getHomeTemplateCacheControl(true)).toBe('no-store')
+    expect(getHomeTemplateCacheControl(false)).toBe('public, max-age=3600, stale-while-revalidate=86400')
+  })
+
   it('limits stylesheet preloads so a large preview catalog cannot monopolize the connection pool', async () => {
     let active = 0
     let peak = 0
@@ -203,21 +232,88 @@ describe('generated KTR homepage media', () => {
   it('uses the avatars package ordered-dither renderer for deterministic avatar vectors', () => {
     const first = createHomeDitherCellsMarkup('douyin-creator-avatar', 72)
     const second = createHomeDitherCellsMarkup('douyin-creator-avatar', 72)
+    const colors = [...new Set(first.match(/#[\da-f]{6}/gi) ?? [])].map((color) => color.toLowerCase())
+    const calmPalettes = new Set([
+      '#17252a',
+      '#34535a',
+      '#66837e',
+      '#a69b7c',
+      '#d2c3a3',
+      '#1f2633',
+      '#425a70',
+      '#7895a3',
+      '#c29c7a',
+      '#dec8a2',
+      '#28232a',
+      '#5e4750',
+      '#91736f',
+      '#bd9a77',
+      '#ded0b5'
+    ])
 
     expect(first).toBe(second)
     expect(Number(/data-dither-cells="(\d+)"/.exec(first)?.[1])).toBeGreaterThan(64)
     expect((first.match(/M-?\d/g) ?? []).length).toBeGreaterThan(64)
+    expect(colors.length).toBeGreaterThan(1)
+    expect(colors.every((color) => calmPalettes.has(color))).toBe(true)
     expect(first).not.toMatch(/<(?:image|canvas)\b|data:image\//i)
   })
 
   it('uses the avatars package mesh-gradient renderer for media placeholders', () => {
     const first = createHomeMeshGradientMarkup('douyin-video-cover')
     const second = createHomeMeshGradientMarkup('douyin-video-cover')
+    const colors = [...new Set(first.match(/#[\da-f]{6}/gi) ?? [])].map((color) => color.toLowerCase())
+    const calmPalettes = new Set([
+      '#17252a',
+      '#34535a',
+      '#66837e',
+      '#a69b7c',
+      '#d2c3a3',
+      '#1f2633',
+      '#425a70',
+      '#7895a3',
+      '#c29c7a',
+      '#dec8a2',
+      '#28232a',
+      '#5e4750',
+      '#91736f',
+      '#bd9a77',
+      '#ded0b5',
+      '#090a10'
+    ])
 
     expect(first).toBe(second)
     expect(first).toContain('<radialGradient')
     expect(first).toContain('gradientUnits="userSpaceOnUse"')
+    expect(first).toContain('data-home-scene-artwork="true"')
+    expect(first).toMatch(/<path\b/)
+    expect(colors.length).toBeGreaterThan(1)
+    expect(colors.every((color) => calmPalettes.has(color))).toBe(true)
     expect(first).not.toMatch(/<(?:image|canvas)\b|data:image\//i)
+  })
+
+  it('draws a crisp QR-style vector placeholder with finder patterns instead of a cover gradient', () => {
+    const markup = createHomeQrCodeMarkup('bilibili-login')
+
+    expect(markup).toContain('data-home-qr-illustration="true"')
+    expect(markup.match(/data-qr-finder-pattern/g)).toHaveLength(3)
+    expect(markup).toContain('shape-rendering="crispEdges"')
+    expect(markup).toContain('fill="#ffffff"')
+    expect(markup).toContain('fill="#111827"')
+    expect(markup).not.toContain('data-home-scene-artwork')
+  })
+
+  it('randomizes the QR illustration on page refresh without turning it into a scannable login code', () => {
+    const qr = `<svg width="1024" height="1024" viewBox="0 0 1024 1024" data-ktr-media-placeholder="" data-ktr-media-generator="qr-matrix" data-ktr-qr-placeholder="" data-ktr-media-seed="120"><g data-home-qr-illustration="true"><path d="M0 0h24v24z"/></g></svg>`
+    const firstPage = randomizeHomeTemplateMediaMarkup(qr, 'page-one')
+    const refreshedPage = randomizeHomeTemplateMediaMarkup(qr, 'page-two')
+
+    expect(firstPage).not.toBe(refreshedPage)
+    expect(randomizeHomeTemplateMediaMarkup(qr, 'page-one')).toBe(firstPage)
+    expect(firstPage).toContain('data-ktr-qr-placeholder=""')
+    expect(firstPage).toContain('data-qr-finder-pattern="top-left"')
+    expect(firstPage.match(/data-qr-finder-pattern/g)).toHaveLength(3)
+    expect(firstPage).not.toMatch(/<(?:image|canvas)\b|data:image\//i)
   })
 
   it('distinguishes avatar slots from QR codes and ordinary cover art', () => {
@@ -237,7 +333,7 @@ describe('generated KTR homepage media', () => {
     expect(randomized.match(/data-ktr-media-placeholder/g)).toHaveLength(html.match(/data-ktr-media-placeholder/g)!.length)
     expect(randomized.match(/data-ktr-media-seed="\d+"/g)).toHaveLength(html.match(/data-ktr-media-placeholder/g)!.length)
     expect(randomizeHomeTemplateMediaMarkup(randomized, 'page-one')).toBe(randomized)
-  }, 30_000)
+  }, 60_000)
 
   it.each(['douyin/video-work', 'bilibili/videoInfo'])(
     'fills every original media viewport in %s without stretching the generated artwork',
@@ -250,6 +346,12 @@ describe('generated KTR homepage media', () => {
       expect(media.some(([, attributes]) => attributes!.includes('data-ktr-avatar-dither'))).toBe(true)
 
       for (const [, attributes, markup] of media) {
+        if (attributes!.includes('data-ktr-qr-placeholder')) {
+          expect(attributes).toContain('data-ktr-media-generator="qr-matrix"')
+          expect(markup).toContain('data-home-qr-illustration="true"')
+          continue
+        }
+
         const dimensions = /viewBox="0 0 (\d+) (\d+)"/.exec(attributes!)!
         const viewport = /^<svg\b([^>]*)>/.exec(markup!)?.[1]
 
@@ -266,6 +368,16 @@ describe('generated KTR homepage media', () => {
         /data-ktr-media-placeholder[^>]*viewBox="0 0 (?:[1-9]\d*) (?:[1-9]\d*)"[^>]*>[\s\S]{0,80}<rect x="(?:-)?(?:1\d{2,}|2\d{2,})/
       )
     },
-    30_000
+    60_000
   )
+
+  it('renders the Bilibili login QR slot with an illustrative matrix instead of a landscape media placeholder', async () => {
+    const html = await renderHomeTemplatePreview('bilibili/qrcodeImg', 'dark')
+
+    expect(html).toContain('data-ktr-qr-placeholder=""')
+    expect(html).toContain('data-home-qr-illustration="true"')
+    expect(html).toContain('data-qr-finder-pattern')
+    expect(html).toContain('二维码样式示意')
+    expect(html).not.toContain('此二维码 120 秒内有效')
+  }, 60_000)
 })

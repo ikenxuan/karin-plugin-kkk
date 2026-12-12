@@ -1,5 +1,4 @@
-import { drawHomeLoadingPercentage, getHomeLoadingPercentageFrame } from './home-loading-percentage'
-import type { HomeLoadingPercentageImage } from './home-loading-percentage'
+import { getHomeLoadingPercentageFrame } from './home-loading-percentage'
 import {
   createHomeLoadingStoryboard,
   getHomeLoadingShotFrame,
@@ -18,10 +17,8 @@ type DrawingMessage =
       windows: StrokeWindow[]
       dpr: number
       visible: boolean
-      percentage?: HomeLoadingPercentageImage
     }
   | { type: 'resize'; viewport: HomeLoadingViewport; windows: StrokeWindow[]; dpr: number }
-  | { type: 'percentage'; percentage: HomeLoadingPercentageImage }
   | { type: 'visibility'; visible: boolean }
 
 const story = createHomeLoadingStoryboard()
@@ -37,12 +34,11 @@ let frame = 0
 let previous = 0
 let publishedShot = -1
 let percentagePublished = false
+let storySettledPublished = false
 let state: HomeLoadingStoryboardState | undefined
-let percentage: HomeLoadingPercentageImage | undefined
 let fourthElapsedMs = 0
 
-const isSettled = () =>
-  state?.shot === 3 && state.shotProgress === 1 && (!percentage || getHomeLoadingPercentageFrame(fourthElapsedMs).complete)
+const isSettled = () => state?.shot === 3 && state.shotProgress === 1 && getHomeLoadingPercentageFrame(fourthElapsedMs).complete
 
 const draw = () => {
   if (!state) return
@@ -74,7 +70,6 @@ const draw = () => {
     context.stroke(corners[index]!)
   }
   context.globalAlpha = 1
-  if (percentage && state.shot === 3) drawHomeLoadingPercentage(context, percentage, viewport, fourthElapsedMs, dpr)
 }
 
 const tick = (now: number) => {
@@ -87,10 +82,14 @@ const tick = (now: number) => {
   previous = now
   draw()
   const settled = isSettled()
-  if (state.shot !== publishedShot || (!percentagePublished && state.shot === 3 && state.shotProgress >= 0.5) || settled) {
+  if (state.shot !== publishedShot || (!percentagePublished && state.shot === 3 && state.shotProgress >= 0.5)) {
     publishedShot = state.shot
     percentagePublished ||= state.shot === 3 && state.shotProgress >= 0.5
-    self.postMessage({ type: settled ? 'settled' : 'frame', state })
+    self.postMessage({ type: 'frame', state })
+  }
+  if (settled && !storySettledPublished) {
+    storySettledPublished = true
+    self.postMessage({ type: 'settled', state })
   }
   if (!settled && visible) frame = requestAnimationFrame(tick)
 }
@@ -98,13 +97,11 @@ const tick = (now: number) => {
 self.onmessage = ({ data }: MessageEvent<DrawingMessage>) => {
   if (data.type === 'init') {
     canvas = data.canvas
-    // Keep this tiny line drawing on the CPU: the 3D texture uploads must not
-    // serialize its raster work through the same WebGL/GPU command queue.
+    // Keep this small drawing on the CPU, away from the page's WebGL texture uploads.
     const ctx = canvas.getContext('2d', { willReadFrequently: true })
     if (!ctx) throw new Error('Loading storyboard drawing context unavailable')
     context = ctx
     visible = data.visible
-    percentage = data.percentage
   }
   if (data.type === 'init' || data.type === 'resize') {
     viewport = data.viewport
@@ -114,9 +111,6 @@ self.onmessage = ({ data }: MessageEvent<DrawingMessage>) => {
     canvas.height = Math.max(1, Math.round(viewport.height * dpr))
     story.setCutProgress(windows.map((window) => window.cutProgress))
     draw()
-  } else if (data.type === 'percentage') {
-    percentage?.bitmap.close()
-    percentage = data.percentage
   } else {
     visible = data.visible
     if (!visible) {

@@ -17,7 +17,7 @@ import {
   getHomeTemplateFontData,
   renderHomeTemplatePreview
 } from '../lib/home-template-preview'
-import { HOME_TEMPLATE_FIXTURES } from './home-template-fixtures'
+import { generateHomeTemplateFixtures } from './home-template-mocks'
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '../../..')
@@ -25,13 +25,14 @@ const PREVIEW_ROOT = path.join(REPO_ROOT, 'packages/docs/public/home-template-pr
 const STYLE_PATH = path.join(REPO_ROOT, 'packages/core/ktr/template/style.css')
 const layout = await readFile(path.join(REPO_ROOT, 'packages/core/ktr/template/components/DefaultLayout.tsx'), 'utf8')
 const templateSources = await collectKtrTemplateGlyphs()
+const homeTemplateFixtures = await generateHomeTemplateFixtures()
 
 const glyphs = Array.from(
   new Set(
     [
       layout,
       templateSources,
-      ...Object.values(HOME_TEMPLATE_FIXTURES).map((fixture) => JSON.stringify(fixture)),
+      ...Object.values(homeTemplateFixtures).map((fixture) => JSON.stringify(fixture)),
       JSON.stringify({ KTR_TEMPLATE_ROUTES, PLATFORM_TICKER, SHOWCASE_ITEMS, CAPABILITY_STATS, CORE_CAPABILITIES_LIST })
     ].join('')
   )

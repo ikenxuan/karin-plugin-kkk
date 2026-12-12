@@ -19,7 +19,11 @@ describe('docs homepage KTR showcase', () => {
   it('covers every checked-in KTR route exactly once', () => {
     const routes = KTR_TEMPLATE_ROUTES.map(({ route }) => route)
 
-    expect(routes).toHaveLength(41)
+    const registry = readFileSync(new URL('../../core/.ktr/template-registry.ts', import.meta.url), 'utf8')
+    const registeredRoutes = [...registry.matchAll(/^\s+'([^']+)': template_\w+,?$/gm)].map((match) => match[1])
+
+    expect(routes).toHaveLength(registeredRoutes.length)
+    expect([...routes].sort()).toEqual(registeredRoutes.sort())
     expect(new Set(routes).size).toBe(routes.length)
     expect(routes).toContain('douyin/video-work')
     expect(KTR_TEMPLATE_ROUTES.find(({ route }) => route === 'other/help')?.label).toBe('命令帮助')
@@ -44,10 +48,19 @@ describe('docs homepage KTR showcase', () => {
     expect(routes.filter((route) => /\/comment$/.test(route))).toEqual(['douyin/comment'])
   })
 
+  it('labels the Douyin subscription screen by what it actually shows', () => {
+    const item = SHOWCASE_ITEMS.find(({ templateRoute }) => templateRoute === 'douyin/userlist')
+    const route = KTR_TEMPLATE_ROUTES.find(({ route }) => route === 'douyin/userlist')
+
+    expect(item?.label).toBe('推送订阅')
+    expect(item?.phrase).toBe('订阅对象和推送类型，一页看全')
+    expect(route?.label).toBe('推送订阅')
+  })
+
   it('presents more distinct templates with an emphasis on Douyin and Bilibili', () => {
     const routes = SHOWCASE_ITEMS.flatMap((item) => item.panels.map((panel) => panel.templateRoute))
 
-    expect(routes.length).toBeGreaterThanOrEqual(23)
+    expect(routes.length).toBeGreaterThanOrEqual(Math.floor(KTR_TEMPLATE_ROUTES.length / 2))
     expect(new Set(routes).size).toBe(routes.length)
     expect(routes.filter((route) => route.startsWith('douyin/')).length).toBeGreaterThanOrEqual(8)
     expect(routes.filter((route) => route.startsWith('bilibili/')).length).toBeGreaterThanOrEqual(7)

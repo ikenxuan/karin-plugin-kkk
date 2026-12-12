@@ -668,6 +668,13 @@ describe('homepage animation budget', () => {
     expect(gallery).toContain("canvas!.dataset.homeGalleryState = 'fallback'")
   })
 
+  it('does not force-loss the shared WebGL context during React StrictMode effect replay', () => {
+    const gallery = readFileSync(new URL('../components/home/HomeGalleryCanvas.tsx', import.meta.url), 'utf8')
+
+    expect(gallery).toContain('renderer?.dispose()')
+    expect(gallery).not.toContain('renderer?.forceContextLoss()')
+  })
+
   it('does not read layout from the WebGL pointermove hot path', () => {
     const world = source('HeroWorldCanvas')
 

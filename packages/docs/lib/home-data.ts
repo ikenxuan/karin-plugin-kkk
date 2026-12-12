@@ -31,7 +31,6 @@ const SHOWCASE_TEMPLATE_HEIGHTS: Record<string, number> = {
   'bilibili/bangumi': 2939,
   'douyin/favorite-list': 1987,
   'bilibili/dynamic/DYNAMIC_TYPE_ARTICLE': 5022,
-  'douyin/dynamic': 3175,
   'douyin/user_profile': 4463,
   'bilibili/userlist': 1296,
   'douyin/musicinfo': 3316,
@@ -75,7 +74,7 @@ export function getHomeTemplatePreviewFilename(route: string, theme: 'light' | '
   return `${route.replaceAll('/', '--')}.${theme}.html`
 }
 
-/** Routes come from packages/core/.ktr/template-registry.ts (41 default-exported KTR templates). */
+/** Routes come from packages/core/.ktr/template-registry.ts (one entry per default-exported KTR template). */
 export const KTR_TEMPLATE_ROUTES: KtrTemplateRoute[] = [
   { route: 'bilibili/bangumi', platform: '哔哩哔哩', label: '番剧详情', accent: '#ff8495', secondary: '#7969d5' },
   { route: 'bilibili/comment', platform: '哔哩哔哩', label: '评论区', accent: '#43b2ec', secondary: '#8298dc' },
@@ -126,7 +125,6 @@ export const KTR_TEMPLATE_ROUTES: KtrTemplateRoute[] = [
   { route: 'bilibili/videoInfo', platform: '哔哩哔哩', label: '视频详情', accent: '#53b8ed', secondary: '#8178e7' },
   { route: 'douyin/article-work', platform: '抖音', label: '图文作品', accent: '#fc5b74', secondary: '#6e70e3' },
   { route: 'douyin/comment', platform: '抖音', label: '多层评论', accent: '#fb5572', secondary: '#a56deb' },
-  { route: 'douyin/dynamic', platform: '抖音', label: '作品动态', accent: '#fb5d78', secondary: '#866ce8' },
   { route: 'douyin/favorite-list', platform: '抖音', label: '喜欢列表', accent: '#fb5a74', secondary: '#e986a9' },
   { route: 'douyin/image-sticker', platform: '抖音', label: '图集贴纸', accent: '#fb5976', secondary: '#a97beb' },
   { route: 'douyin/image-work', platform: '抖音', label: '图集作品', accent: '#fb5976', secondary: '#f09e91' },
@@ -136,7 +134,7 @@ export const KTR_TEMPLATE_ROUTES: KtrTemplateRoute[] = [
   { route: 'douyin/qrcodeImg', platform: '抖音', label: '扫码登录', accent: '#fb5d75', secondary: '#a56ded' },
   { route: 'douyin/recommend-list', platform: '抖音', label: '推荐列表', accent: '#fa5c74', secondary: '#8a72e9' },
   { route: 'douyin/user_profile', platform: '抖音', label: '用户主页', accent: '#fb5b77', secondary: '#a877e9' },
-  { route: 'douyin/userlist', platform: '抖音', label: '用户作品列表', accent: '#fa5d78', secondary: '#d789a8' },
+  { route: 'douyin/userlist', platform: '抖音', label: '推送订阅', accent: '#fa5d78', secondary: '#d789a8' },
   { route: 'douyin/video-work', platform: '抖音', label: '视频作品', accent: '#fb5975', secondary: '#946be3' },
   { route: 'kuaishou/comment', platform: '快手', label: '评论区', accent: '#ff9d35', secondary: '#f0645c' },
   { route: 'kuaishou/qrcodeImg', platform: '快手', label: '扫码登录', accent: '#ff9b36', secondary: '#f46d5f' },
@@ -337,16 +335,6 @@ export const SHOWCASE_ITEMS: ShowcaseMediaItem[] = [
     colClass: 'md:col-start-3 md:col-span-8'
   }),
   createShowcaseItem({
-    route: 'douyin/dynamic',
-    label: '作品动态',
-    phrase: '新作品，准时相见',
-    platform: '抖音',
-    aspectRatio: 0.68,
-    depth: -0.35,
-    colClass: 'md:col-start-4 md:col-span-9',
-    docLink: { href: '/docs/guide/usage', label: '查看使用示例' }
-  }),
-  createShowcaseItem({
     route: 'douyin/user_profile',
     label: '用户主页',
     phrase: '沿着主页，遇见更多作品',
@@ -384,8 +372,8 @@ export const SHOWCASE_ITEMS: ShowcaseMediaItem[] = [
   }),
   createShowcaseItem({
     route: 'douyin/userlist',
-    label: '作品列表',
-    phrase: '从一件作品，到持续更新',
+    label: '推送订阅',
+    phrase: '订阅对象和推送类型，一页看全',
     platform: '抖音',
     aspectRatio: 0.64,
     depth: -1 / 3,

@@ -10,7 +10,7 @@ import { build, type Loader, type Plugin } from 'esbuild'
 import { imageSizeFromFile } from 'image-size/fromFile'
 import postcss from 'postcss'
 
-import { HOME_TEMPLATE_CONTEXT, HOME_TEMPLATE_FIXTURES } from '../scripts/home-template-fixtures'
+import { generateHomeTemplateMock, getHomeTemplateContext } from '../scripts/home-template-mocks'
 import { KTR_TEMPLATE_ROUTES } from './home-data'
 
 const CURRENT_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -60,7 +60,6 @@ const sourceFontPaths = new Map<string, string>([
 type HomePreviewTheme = 'light' | 'dark'
 type TemplateDefinition = { component: unknown }
 type RuntimeModule = { exports: { default?: TemplateDefinition } }
-type Fixture = { data: unknown; ctx?: Record<string, unknown> }
 
 const routeNames = new Set(KTR_TEMPLATE_ROUTES.map(({ route }) => route))
 const templateBundleCache = new Map<string, Promise<unknown>>()
@@ -113,19 +112,20 @@ const makeMediaPlaceholderPlugin = (): Plugin => ({
       contents: `
         import * as React from 'react'
         import { seedFromString } from '@outpacelabs/avatars'
-        import { createHomeDitherCellsMarkup, createHomeMeshGradientMarkup, isHomeAvatarMedia } from './home-generated-media'
+        import { createHomeDitherCellsMarkup, createHomeMeshGradientMarkup, createHomeQrCodeMarkup, isHomeAvatarMedia, isHomeQrMedia } from './home-generated-media'
         const localDimensions = ${JSON.stringify(await getMediaDimensions())}
         export default function KtrHomeMediaPlaceholder(props) {
           const { alt = '', className = '', style = {}, src = '', width, height } = props
           const dimensions = typeof src === 'string' && /^https?:\\/\\/skeleton\\.invalid\\/(\\d+)\\/(\\d+)\\//.exec(src)
           const [naturalWidth, naturalHeight] = dimensions ? [Number(dimensions[1]), Number(dimensions[2])] : localDimensions[src] || [256, 256]
+          const isQrCode = isHomeQrMedia(String(src), String(alt), String(className))
           const isAvatar = isHomeAvatarMedia(String(src), String(alt), String(className))
           const seed = String(src || alt || className)
-          const markup = isAvatar
+          const markup = isQrCode ? createHomeQrCodeMarkup(seed) : isAvatar
             ? createHomeDitherCellsMarkup(seed, Math.min(naturalWidth, naturalHeight))
             : createHomeMeshGradientMarkup(seed)
           // Map the library's square artwork into the full intrinsic media canvas without stretching it.
-          const artwork = '<svg width="' + naturalWidth + '" height="' + naturalHeight + '" viewBox="0 0 256 256" preserveAspectRatio="xMidYMid slice">' + markup + '</svg>'
+          const artwork = isQrCode ? markup : '<svg width="' + naturalWidth + '" height="' + naturalHeight + '" viewBox="0 0 256 256" preserveAspectRatio="xMidYMid slice">' + markup + '</svg>'
           // An inline SVG preserves intrinsic sizing in auto-sized/flex slots just like the original img.
           return React.createElement('svg', {
             className: ('ktr-home-media-placeholder [:where(&)]:max-w-full [:where(&)]:h-auto ' + className).trim(),
@@ -139,8 +139,9 @@ const makeMediaPlaceholderPlugin = (): Plugin => ({
               backgroundColor: 'transparent'
             },
             'data-ktr-media-placeholder': '',
-            'data-ktr-media-generator': isAvatar ? 'ordered-dither' : 'mesh-gradient',
+            'data-ktr-media-generator': isQrCode ? 'qr-matrix' : isAvatar ? 'ordered-dither' : 'mesh-gradient',
             'data-ktr-media-seed': seedFromString(seed),
+            ...(isQrCode ? { 'data-ktr-qr-placeholder': '' } : {}),
             ...(isAvatar ? { 'data-ktr-avatar-dither': '' } : {}),
             dangerouslySetInnerHTML: { __html: artwork },
             ...(alt && !props['aria-hidden'] ? { role: 'img', 'aria-label': alt } : { 'aria-hidden': 'true' })
@@ -170,7 +171,10 @@ const makeMediaPlaceholderPlugin = (): Plugin => ({
         // Skip avatar network reads and 1000px QR bitmap generation; the img shim paints the CSS gradient.
         transformed = transformed
           .replace('await loadQRCodeAvatar(props.avatarUrl)', 'undefined')
-          .replace('generateQRCode(value, useDarkTheme, avatar)', "'https://skeleton.invalid/1024/1024/qr-code'")
+          .replace('generateQRCode(value, useDarkTheme, avatar)', "'https://skeleton.invalid/1024/1024/qr-code-' + encodeURIComponent(value)")
+      }
+      if (normalizedFilePath.endsWith('/bilibili/qrcodeImg/components/qrcodeImg.tsx')) {
+        transformed = transformed.replace('此二维码 120 秒内有效，请及时扫码登录。', '二维码样式示意 · 实际登录码由 Core 实时生成。')
       }
       if (source === transformed) {
         return { contents: source, loader: (path.extname(filePath).slice(1) || 'ts') as Loader, resolveDir: path.dirname(filePath) }
@@ -220,7 +224,7 @@ const getTemplateModule = (route: string): Promise<unknown> => {
   return bundle
 }
 
-const renderToHtml = (component: unknown, fixture: Fixture, theme: HomePreviewTheme) => {
+const renderToHtml = (component: unknown, data: unknown, theme: HomePreviewTheme) => {
   const React = coreRequire('react') as { createElement: (type: unknown, props: Record<string, unknown>) => unknown }
   const { renderToPipeableStream } = coreRequire('react-dom/server') as {
     renderToPipeableStream: (
@@ -247,10 +251,9 @@ const renderToHtml = (component: unknown, fixture: Fixture, theme: HomePreviewTh
 
     const renderer = renderToPipeableStream(
       React.createElement(component, {
-        data: fixture.data,
+        data,
         ctx: {
-          ...HOME_TEMPLATE_CONTEXT,
-          ...fixture.ctx,
+          ...getHomeTemplateContext(),
           theme: { mode: theme }
         }
       }),
@@ -268,15 +271,15 @@ const renderToHtml = (component: unknown, fixture: Fixture, theme: HomePreviewTh
 
 /** SSR 原始 KTR 页面组件；仅媒体字节被虚拟成纯 CSS 弥散渐变节点。 */
 export async function renderHomeTemplatePreview(route: string, theme: HomePreviewTheme = 'dark'): Promise<string> {
-  if (!routeNames.has(route) || !Object.hasOwn(HOME_TEMPLATE_FIXTURES, route)) {
+  if (!routeNames.has(route)) {
     throw new Error(`Unknown KTR template route: ${route}`)
   }
 
   const component = await getTemplateModule(route)
   if (!component) throw new Error(`KTR 模板 ${route} 没有默认组件`)
 
-  const fixture = HOME_TEMPLATE_FIXTURES[route] as Fixture
-  return renderToHtml(component, fixture, theme)
+  const data = await generateHomeTemplateMock(route)
+  return renderToHtml(component, data, theme)
 }
 
 /** Tailwind 在内存中编译 KTR 原样式；隔离由预览 iframe 提供，不改写 KTR 选择器。 */
