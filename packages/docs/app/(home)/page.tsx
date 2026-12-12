@@ -1,22 +1,12 @@
 import type { Metadata } from 'next'
 
-import { Footer } from '@/components/Footer'
-import { HeroSection } from '@/components/hero-section'
-import { PokerCardsSection } from '@/components/poker-cards-section'
+import { OrchestratedHome } from '@/components/home/OrchestratedHome'
 
 export const metadata: Metadata = {
-  title: 'karin-plugin-kkk 文档',
-  description: '抖音与B站短视频/图文内容解析与动态推送插件 - 基于 Karin 框架'
+  title: '多平台内容解析与动态推送',
+  description: 'karin-plugin-kkk 为 Karin 群聊带来抖音、哔哩哔哩、快手与小红书解析、评论渲染、弹幕烧录、动态推送及媒体卡片。'
 }
 
 export default function HomePage() {
-  return (
-    <div className="w-full">
-      <HeroSection />
-      <PokerCardsSection />
-      <div className="px-4">
-        <Footer />
-      </div>
-    </div>
-  )
+  return <OrchestratedHome />
 }

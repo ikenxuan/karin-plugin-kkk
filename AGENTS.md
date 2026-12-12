@@ -115,7 +115,7 @@ pnpm sort
 
 - 文档内容在 `packages/docs/content/docs`，导航元数据为各目录的 `meta.json`。
 - Fumadocs 配置在 `source.config.ts`，共享布局配置在 `lib/layout.shared.tsx`。
-- 首页和功能展示组件在 `app/(home)`、`components`、`lib/cards-data.ts`、`lib/ui-mockups-data.json`。
+- 首页和功能展示组件在 `app/(home)`、`components/home/`；文档正文与导航元数据在 `content/docs`。
 - 新增用户可见能力时，优先同步 `quick-start`、`usage`、`configuration` 或对应 feature 文档。
 
 ## 代码风格

@@ -12,5 +12,5 @@ export default defineConfig({
     sortNamedImports: true
   },
   spaceBeforeFunctionParen: true,
-  ignorePatterns: ['**/*.html', '**/Karin/**']
+  ignorePatterns: ['**/*.html', '**/Karin/**', 'public/home-world/basis/**']
 })
