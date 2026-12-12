@@ -62,6 +62,9 @@ jobs:
       - name: 📦 安装依赖
         run: pnpm install --frozen-lockfile
 
+      - name: 🧩 生成 KTR 模板注册表
+        run: pnpm --filter karin-plugin-kkk exec ktr sync
+
       - name: 🧪 运行 docs 测试
         run: pnpm --filter docs run test
 
