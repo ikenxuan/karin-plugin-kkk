@@ -37,7 +37,7 @@ import {
   snapHomeGroundTravel,
   updatePointerNdc
 } from '@/lib/home-motion'
-import { createHomePreparationQueue, waitForHomeGpu } from '@/lib/home-preparation'
+import { createHomePreparationQueue, getHomePositionRenderTargetType, waitForHomeGpu } from '@/lib/home-preparation'
 import { createHomeSceneRenderTarget, HomeReferenceBloomPass } from '@/lib/home-reference-bloom'
 import { getHomeReferenceIntroPose, HOME_REFERENCE_INTRO_DURATION } from '@/lib/home-reference-intro'
 import { HOME_SKY } from '@/lib/home-sky'
@@ -101,7 +101,8 @@ export function HeroWorldCanvas({ transitionProgressRef, journeyProgressRef, onF
     }
 
     const gl = renderer.getContext() as WebGL2RenderingContext
-    if (!gl || !gl.getExtension('EXT_color_buffer_float')) {
+    const positionRenderTargetType = gl && getHomePositionRenderTargetType(gl)
+    if (!positionRenderTargetType) {
       renderer.dispose()
       onFallback?.()
       return
@@ -193,7 +194,7 @@ export function HeroWorldCanvas({ transitionProgressRef, journeyProgressRef, onF
     const particlePositionTargets = Array.from({ length: POSITION_TARGET_COUNT }, (_, index) => {
       const target = new THREE.WebGLRenderTarget(PARTICLE_TEXTURE_SIDE, PARTICLE_TEXTURE_SIDE, {
         ...positionTargetOptions,
-        type: THREE.FloatType
+        type: positionRenderTargetType === 'float' ? THREE.FloatType : THREE.HalfFloatType
       })
       target.texture.name = `kkk-particle-state-${index}`
       target.texture.colorSpace = THREE.NoColorSpace
@@ -202,7 +203,7 @@ export function HeroWorldCanvas({ transitionProgressRef, journeyProgressRef, onF
     const particleEntryOrigins = Array.from({ length: 2 }, (_, index) => {
       const target = new THREE.WebGLRenderTarget(PARTICLE_TEXTURE_SIDE, PARTICLE_TEXTURE_SIDE, {
         ...positionTargetOptions,
-        type: THREE.FloatType
+        type: positionRenderTargetType === 'float' ? THREE.FloatType : THREE.HalfFloatType
       })
       target.texture.name = `kkk-particle-entry-origin-${index}`
       target.texture.colorSpace = THREE.NoColorSpace

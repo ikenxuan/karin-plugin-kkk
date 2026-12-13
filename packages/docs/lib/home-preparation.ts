@@ -5,6 +5,13 @@ export async function yieldHomePreparation() {
   else await new Promise<void>((resolve) => setTimeout(resolve, 0))
 }
 
+/** Select a renderable float format; some mobile WebGL2 drivers expose only half-float color buffers. */
+export function getHomePositionRenderTargetType(gl: WebGL2RenderingContext) {
+  if (gl.getExtension('EXT_color_buffer_float')) return 'float'
+  if (gl.getExtension('EXT_color_buffer_half_float')) return 'half-float'
+  return null
+}
+
 /** Retry one transient raster/upload once the browser has yielded; cancellation is never retried. */
 export async function prepareHomeGalleryWithRetry<T>(
   signal: AbortSignal,

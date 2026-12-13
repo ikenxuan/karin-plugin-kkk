@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import type { WebGLRenderer } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { createHomePreparationQueue } from '../lib/home-preparation'
+import { createHomePreparationQueue, getHomePositionRenderTargetType } from '../lib/home-preparation'
 import { buildHomeRoughnessMips } from '../lib/home-roughness-mips'
 import { uploadHomeBitmapTexture } from '../lib/home-texture-upload'
 import { fitHomeTextureToDevice, getHomeTextureBitmapResize } from '../lib/home-world-textures'
@@ -128,6 +128,31 @@ describe('device-compatible compressed scene textures', () => {
   it('rejects a texture with no compatible mip instead of uploading an invalid oversized image', () => {
     const texture = makeTexture()
     expect(() => fitHomeTextureToDevice(texture, 2)).toThrow('compatible mip')
+  })
+})
+
+describe('mobile half-float render target support', () => {
+  it('uses half-float position buffers when full-float color buffers are unavailable', () => {
+    const requested: string[] = []
+    const gl = {
+      getExtension(name: string) {
+        requested.push(name)
+        return name === 'EXT_color_buffer_half_float' ? {} : null
+      }
+    } as unknown as WebGL2RenderingContext
+
+    expect(getHomePositionRenderTargetType(gl)).toBe('half-float')
+    expect(requested).toEqual(['EXT_color_buffer_float', 'EXT_color_buffer_half_float'])
+  })
+
+  it('prefers full-float position buffers and rejects devices with neither color-buffer extension', () => {
+    const fullFloat = {
+      getExtension: (name: string) => (name === 'EXT_color_buffer_float' ? {} : null)
+    } as unknown as WebGL2RenderingContext
+    const unsupported = { getExtension: () => null } as unknown as WebGL2RenderingContext
+
+    expect(getHomePositionRenderTargetType(fullFloat)).toBe('float')
+    expect(getHomePositionRenderTargetType(unsupported)).toBe(null)
   })
 })
 
