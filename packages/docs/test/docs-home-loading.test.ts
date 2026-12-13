@@ -257,6 +257,106 @@ describe('real asset byte progress', () => {
     expect(progress).not.toHaveBeenCalled()
   })
 
+  it('bypasses an immutable Git LFS pointer response and fetches the actual asset', async () => {
+    const signal = new AbortController().signal
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 3\n', {
+          headers: { 'content-length': '73' }
+        })
+      )
+      .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3])))
+    vi.stubGlobal('fetch', fetch)
+
+    const blob = await fetchHomeAsset('/world/texture.avif', { signal, onProgress: () => {} })
+
+    expect(fetch).toHaveBeenNthCalledWith(1, '/world/texture.avif', { signal })
+    expect(fetch).toHaveBeenNthCalledWith(2, '/world/texture.avif', { signal, cache: 'reload' })
+    expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([1, 2, 3])
+  })
+
+  it('stores valid scene asset bytes in CacheStorage and reuses them on the next load', async () => {
+    const entries = new Map<string, Response>()
+    const cache = {
+      match: vi.fn(async (path: string) => entries.get(path)?.clone()),
+      put: vi.fn(async (path: string, response: Response) => {
+        entries.set(path, response.clone())
+      }),
+      delete: vi.fn(async (path: string) => entries.delete(path))
+    }
+    vi.stubGlobal('caches', { open: vi.fn(async () => cache) })
+    const fetch = vi.fn(async () => new Response(new Uint8Array([4, 5, 6])))
+    vi.stubGlobal('fetch', fetch)
+    const signal = new AbortController().signal
+
+    const first = await fetchHomeAsset('/world/normal-part.bin', { signal, onProgress: () => {} })
+    const second = await fetchHomeAsset('/world/normal-part.bin', { signal, onProgress: () => {} })
+
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(cache.put).toHaveBeenCalledOnce()
+    expect([...new Uint8Array(await first.arrayBuffer())]).toEqual([4, 5, 6])
+    expect([...new Uint8Array(await second.arrayBuffer())]).toEqual([4, 5, 6])
+  })
+
+  it('deletes a cached Git LFS pointer and reloads the corresponding asset', async () => {
+    const path = '/world/texture.ktx2'
+    const entries = new Map<string, Response>([
+      [path, new Response('version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 3\n')]
+    ])
+    const cache = {
+      match: vi.fn(async (key: string) => entries.get(key)?.clone()),
+      put: vi.fn(async (key: string, response: Response) => {
+        entries.set(key, response.clone())
+      }),
+      delete: vi.fn(async (key: string) => entries.delete(key))
+    }
+    vi.stubGlobal('caches', { open: vi.fn(async () => cache) })
+    const fetch = vi.fn(async (_path: string, _options: RequestInit) => new Response(new Uint8Array([7, 8, 9])))
+    vi.stubGlobal('fetch', fetch)
+
+    const blob = await fetchHomeAsset(path, { signal: new AbortController().signal, onProgress: () => {} })
+
+    expect(cache.match).toHaveBeenCalledWith(path)
+    expect(cache.delete).toHaveBeenCalledWith(path)
+    expect(fetch).toHaveBeenCalledWith(path, { signal: expect.any(AbortSignal), cache: 'reload' })
+    expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([7, 8, 9])
+  })
+
+  it('replaces disk entries older than 30 days using a fresh network response', async () => {
+    const path = '/world/expired.bin'
+    const expired = new Response(new Uint8Array([1]), {
+      headers: { 'x-kkk-cache-stored-at': String(Date.now() - 31 * 24 * 60 * 60 * 1000) }
+    })
+    const cache = { match: vi.fn(async () => expired), delete: vi.fn(async () => true), put: vi.fn(async () => {}) }
+    vi.stubGlobal('caches', { open: async () => cache })
+    const fetch = vi.fn(async () => new Response(new Uint8Array([2])))
+    vi.stubGlobal('fetch', fetch)
+    const signal = new AbortController().signal
+
+    const blob = await fetchHomeAsset(path, { signal, onProgress: () => {} })
+
+    expect(cache.delete).toHaveBeenCalledWith(path)
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(path, { signal, cache: 'reload' })
+    expect(cache.put).toHaveBeenCalledOnce()
+    expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([2])
+  })
+
+  it('versions fixed resource URLs for both HTTP requests and persistent cache keys', async () => {
+    const path = '/home-world/blue-noise.webp'
+    const cache = { match: vi.fn(async (_key: string) => undefined), put: vi.fn(async () => {}) }
+    vi.stubGlobal('caches', { open: async () => cache })
+    const fetch = vi.fn(async () => new Response(new Uint8Array([1])))
+    vi.stubGlobal('fetch', fetch)
+
+    await fetchHomeAsset(path, { signal: new AbortController().signal, onProgress: () => {} })
+
+    const versionedPath = cache.match.mock.calls[0]![0]
+    expect(versionedPath).toMatch(/^\/home-world\/blue-noise\.webp\?v=[a-f0-9]{12}$/)
+    expect(fetch).toHaveBeenCalledWith(versionedPath, { signal: expect.any(AbortSignal) })
+    expect(cache.put).toHaveBeenCalledWith(versionedPath, expect.any(Response))
+  })
+
   it('does not publish late bytes after the scene has been aborted', async () => {
     const abort = new AbortController()
     vi.stubGlobal('fetch', async () => new Response(new Uint8Array([1, 2, 3])))
@@ -272,13 +372,82 @@ describe('real asset byte progress', () => {
     ).rejects.toMatchObject({ name: 'AbortError' })
     expect(progress).toEqual([0])
   })
+
+  it('rejects a deployment that still serves LFS pointers after one reload without persisting them', async () => {
+    const entries = new Map<string, Response>()
+    vi.stubGlobal('caches', {
+      open: async () => ({
+        match: async (key: string) => entries.get(key)?.clone(),
+        put: async (key: string, response: Response) => entries.set(key, response.clone())
+      })
+    })
+    let attempts = 0
+    vi.stubGlobal('fetch', async () => {
+      attempts++
+      return new Response('version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 3\n')
+    })
+
+    await expect(fetchHomeAsset('/world/broken.ktx2', { signal: new AbortController().signal, onProgress: () => {} })).rejects.toThrow(
+      'Git LFS pointer'
+    )
+    expect(attempts).toBe(2)
+    expect(entries.size).toBe(0)
+  })
+
+  it('loads scene bytes when persistent storage is blocked or full', async () => {
+    const signal = new AbortController().signal
+    vi.stubGlobal('fetch', async () => new Response(new Uint8Array([1, 2, 3])))
+    vi.stubGlobal('caches', {
+      open: async () => {
+        throw new Error('Storage is blocked')
+      }
+    })
+    const blocked = await fetchHomeAsset('/world/blocked.bin', { signal, onProgress: () => {} })
+    vi.stubGlobal('caches', {
+      open: async () => ({
+        match: async () => undefined,
+        put: async () => {
+          throw new Error('Quota exceeded')
+        }
+      })
+    })
+    const full = await fetchHomeAsset('/world/full.bin', { signal, onProgress: () => {} })
+
+    expect([...new Uint8Array(await blocked.arrayBuffer())]).toEqual([1, 2, 3])
+    expect([...new Uint8Array(await full.arrayBuffer())]).toEqual([1, 2, 3])
+  })
+
+  it('keeps a valid disk entry when leaving the page aborts its read', async () => {
+    const path = '/world/cancelled.bin'
+    const entries = new Map<string, Response>([
+      [path, new Response(new Uint8Array([1, 2]), { headers: { 'x-kkk-cache-stored-at': String(Date.now()) } })]
+    ])
+    vi.stubGlobal('caches', {
+      open: async () => ({
+        match: async (key: string) => entries.get(key)?.clone(),
+        delete: async (key: string) => entries.delete(key)
+      })
+    })
+    let networkRequests = 0
+    vi.stubGlobal('fetch', async () => {
+      networkRequests++
+      return new Response(new Uint8Array([3]))
+    })
+    const controller = new AbortController()
+
+    await expect(fetchHomeAsset(path, { signal: controller.signal, onProgress: () => controller.abort() })).rejects.toMatchObject({
+      name: 'AbortError'
+    })
+    expect(networkRequests).toBe(0)
+    expect(entries.has(path)).toBe(true)
+  })
 })
 
 describe('early scene network preloading', () => {
   it('downloads scene assets during the logo storyboard and reuses responses when WebGL starts loading textures', async () => {
     const requested: string[] = []
     vi.stubGlobal('fetch', async (path: string) => {
-      requested.push(path)
+      requested.push(path.split('?')[0]!)
       return new Response(new Uint8Array([1]), { headers: { 'content-length': '1' } })
     })
     const load = createHomeLoadProgress()
@@ -318,8 +487,10 @@ describe('cacheable high-resolution asset chunks', () => {
         onProgress: (loaded, total) => progress.push([loaded, total])
       }
     )
+    await vi.waitFor(() => expect(releases.has('/b.bin')).toBe(true))
     releases.get('/b.bin')!()
     await vi.waitFor(() => expect(completions).toEqual(['/b.bin']))
+    await vi.waitFor(() => expect(releases.has('/a.bin')).toBe(true))
     releases.get('/a.bin')!()
     const blob = await promise
     expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([1, 2, 3, 4, 5])

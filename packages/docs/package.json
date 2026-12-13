@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "cross-env NODE_ENV=production fumadocs-mdx && pnpm run generate:home-previews && tsc && next build",
+    "build": "tsx scripts/check-home-world-assets.ts && cross-env NODE_ENV=production fumadocs-mdx && pnpm run generate:home-previews && tsc && next build",
     "dev": "next dev -p 5175",
     "postinstall": "fumadocs-mdx",
     "lint": "oxlint",

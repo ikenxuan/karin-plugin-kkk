@@ -1,2 +1,29 @@
 /_next/static/*
   Cache-Control: public,max-age=31536000,immutable
+
+/home-world/blue-noise.webp
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800
+
+/home-world/ground-rocky-light.webp
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800
+
+/home-world/rocks-ground-06-8k-height-2k.webp
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800
+
+/home-world/rogland-clear-night-8k.ktx2
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800
+
+/home-world/rogland-clear-night-8k-haze.webp
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800
+
+/home-world/basis/*
+  Cache-Control: public,max-age=86400,stale-while-revalidate=604800
+
+/home-world/rocks-ground-06-8k-color-*
+  Cache-Control: public,max-age=31536000,immutable
+
+/home-world/rocks-ground-06-8k-roughness-*
+  Cache-Control: public,max-age=31536000,immutable
+
+/home-world/rocks-ground-06-8k-normal-part*
+  Cache-Control: public,max-age=31536000,immutable

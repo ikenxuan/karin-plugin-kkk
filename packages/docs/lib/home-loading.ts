@@ -1,8 +1,13 @@
+import { isGitLfsPointer } from './home-asset-integrity'
+import homeAssetVersions from './home-asset-versions.json'
 import { HOME_GROUND, HOME_GROUND_NORMAL_PARTS } from './home-ground'
 import { getHomeReferenceIntroPose } from './home-reference-intro'
 import { HOME_SKY } from './home-sky'
 
 export const HOME_TEXTURE_DECODER_ASSETS = ['/home-world/basis/basis_transcoder.js', '/home-world/basis/basis_transcoder.wasm'] as const
+const HOME_ASSET_CACHE_NAME = 'kkk-home-world-assets-v1'
+const HOME_ASSET_CACHE_MAX_AGE = 30 * 24 * 60 * 60 * 1000
+const HOME_ASSET_CACHE_TIMESTAMP_HEADER = 'x-kkk-cache-stored-at'
 const LOADING_LOGO_MIN_SIZE = 188
 const LOADING_LOGO_MAX_SIZE = 402
 export const HOME_LOGO_ANTICIPATION_DURATION = 0.52
@@ -341,8 +346,25 @@ interface HomeAssetFetchOptions {
   onProgress: (loaded: number, total: number | null) => void
 }
 
-async function downloadHomeAsset(path: string, { signal, onProgress }: HomeAssetFetchOptions): Promise<Blob> {
-  const response = await fetch(path, { signal })
+class GitLfsPointerError extends Error {
+  constructor(path: string) {
+    super(`Scene asset is a Git LFS pointer instead of binary data: ${path}. Enable Git LFS in the Vercel project and redeploy.`)
+    this.name = 'GitLfsPointerError'
+  }
+}
+
+async function getHomeAssetPersistentCache() {
+  if (typeof caches === 'undefined') return undefined
+  return caches.open(HOME_ASSET_CACHE_NAME).catch(() => undefined)
+}
+
+function getHomeAssetCacheKey(path: string) {
+  const version = (homeAssetVersions as Record<string, string>)[path]
+  const versionedPath = version ? `${path}?v=${version}` : path
+  return typeof location === 'undefined' ? versionedPath : new URL(versionedPath, location.origin).href
+}
+
+async function readHomeAssetResponse(path: string, response: Response, { signal, onProgress }: HomeAssetFetchOptions): Promise<Blob> {
   if (!response.ok) throw new Error(`Scene asset ${response.status}: ${path}`)
   signal.throwIfAborted()
   const contentLength = Number(response.headers.get('content-length'))
@@ -353,6 +375,7 @@ async function downloadHomeAsset(path: string, { signal, onProgress }: HomeAsset
     const blob = await response.blob()
     signal.throwIfAborted()
     onProgress(blob.size, total)
+    if (isGitLfsPointer(await blob.slice(0, 128).text())) throw new GitLfsPointerError(path)
     return blob
   }
 
@@ -369,11 +392,70 @@ async function downloadHomeAsset(path: string, { signal, onProgress }: HomeAsset
       loaded += value.byteLength
       onProgress(loaded, total)
     }
-    return new Blob(parts, { type: response.headers.get('content-type') || 'application/octet-stream' })
+    const blob = new Blob(parts, { type: response.headers.get('content-type') || 'application/octet-stream' })
+    if (isGitLfsPointer(await blob.slice(0, 128).text())) throw new GitLfsPointerError(path)
+    return blob
   } finally {
     if (signal.aborted) await reader.cancel().catch(() => {})
     reader.releaseLock()
   }
+}
+
+async function downloadHomeAsset(path: string, options: HomeAssetFetchOptions): Promise<Blob> {
+  options.signal.throwIfAborted()
+  const cache = await getHomeAssetPersistentCache()
+  const cacheKey = getHomeAssetCacheKey(path)
+  let reloadNetworkCache = false
+  if (cache) {
+    try {
+      const cached = await cache.match(cacheKey)
+      if (cached) {
+        const cachedAt = Number(cached.headers.get(HOME_ASSET_CACHE_TIMESTAMP_HEADER))
+        if (Number.isFinite(cachedAt) && Date.now() - cachedAt < HOME_ASSET_CACHE_MAX_AGE) {
+          try {
+            return await readHomeAssetResponse(path, cached, options)
+          } catch {
+            options.signal.throwIfAborted()
+            // A bad or obsolete disk entry must not keep the scene broken on later visits.
+          }
+        }
+        await cache.delete(cacheKey).catch(() => false)
+        reloadNetworkCache = true
+      }
+    } catch {
+      // Private browsing and storage-quota failures should fall back to the normal HTTP cache.
+    }
+  }
+
+  options.signal.throwIfAborted()
+  const request = (reload: boolean) => fetch(cacheKey, { signal: options.signal, ...(reload && { cache: 'reload' as const }) })
+  let blob: Blob
+  try {
+    blob = await readHomeAssetResponse(path, await request(reloadNetworkCache), options)
+  } catch (error) {
+    if (!(error instanceof GitLfsPointerError) || reloadNetworkCache) throw error
+    // A previous deployment may have cached a 133-byte LFS pointer with immutable headers.
+    blob = await readHomeAssetResponse(path, await request(true), options)
+  }
+
+  options.signal.throwIfAborted()
+  if (cache) {
+    try {
+      await cache.put(
+        cacheKey,
+        new Response(blob, {
+          headers: {
+            'content-type': blob.type || 'application/octet-stream',
+            'content-length': String(blob.size),
+            [HOME_ASSET_CACHE_TIMESTAMP_HEADER]: String(Date.now())
+          }
+        })
+      )
+    } catch {
+      // CacheStorage may reject large entries or be unavailable; the downloaded asset still works.
+    }
+  }
+  return blob
 }
 
 function getHomeAssetRequest(path: string, options: HomeAssetFetchOptions) {

@@ -46,6 +46,10 @@ const config: NextConfig = {
         ]
       },
       {
+        source: '/home-world/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }]
+      },
+      {
         source:
           '/home-world/:asset(rocks-ground-06-8k-(?:color|normal|normal-part[0-9]{2}|roughness)-[a-f0-9]{12}\\.(?:avif|jpg|ktx2|bin))',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }]
