@@ -5,11 +5,14 @@
     "esModuleInterop": true,
     "moduleResolution": "bundler",
     "outDir": "./lib",
+    "rootDir": "../..",
     "resolveJsonModule": true,
     "allowSyntheticDefaultImports": true,
     "paths": {
       "@/*": ["./src/*"],
       "@template/*": ["./ktr/*"],
+      "@ikenxuan/amagi": ["../amagi/packages/core/src/index.ts"],
+      "@ikenxuan/amagi-response-types": ["../amagi/packages/response-types/src/index.ts"],
       "@kkk/richtext": ["../richtext"]
     },
     "jsx": "react-jsx",
@@ -25,25 +28,12 @@
     "inlineSourceMap": false,
     "alwaysStrict": true,
     "types": ["node"],
-    "noEmit": false,
+    "noEmit": true,
     "strictPropertyInitialization": true,
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
-    "composite": true
+    "composite": false
   },
-  "include": [
-    "src/**/*.ts",
-    "ktr/**/*.ts",
-    "ktr/**/*.tsx",
-    "vite.plugin/**/*.ts",
-    "vite.config.ts",
-    "karin.template.ts",
-    ".ktr/**/*.d.ts"
-  ],
-  "references": [
-    {
-      "path": "../richtext"
-    }
-  ],
+  "include": ["src/**/*.ts", "ktr/**/*.ts", "ktr/**/*.tsx", "vite.plugin/**/*.ts", "vite.config.ts", "karin.template.ts", ".ktr/**/*.d.ts"],
   "exclude": ["node_modules", "lib", "**/*.spec.ts", "**/*.test.ts"]
 }
