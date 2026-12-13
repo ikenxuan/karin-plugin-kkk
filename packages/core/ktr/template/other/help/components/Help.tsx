@@ -41,7 +41,7 @@ const MenuItemComponent: React.FC<{
         <IconComponent className="w-16 h-16 relative z-10 text-foreground" style={{ color: iconColor }} />
       </div>
       <div className="flex-1 min-w-0">
-        <h3 className="mb-3 text-4xl font-bold leading-tight tracking-wide text-foreground">{item.title}</h3>
+        <h3 className="mb-3 text-4xl font-bold leading-tight tracking-wide whitespace-pre-line text-foreground">{item.title}</h3>
         <p className="text-2xl font-medium leading-relaxed whitespace-pre-line text-muted">{item.description}</p>
       </div>
     </div>
