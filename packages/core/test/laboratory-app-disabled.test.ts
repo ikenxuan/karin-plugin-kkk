@@ -7,10 +7,16 @@ import defaultConfig from '../config/default_config/config.json'
 const createConfig = (): ConfigType => structuredClone(defaultConfig) as unknown as ConfigType
 
 describe('抖音 App 实验室开关依赖', () => {
-  it.each(['commandParse', 'dailyWork', 'appComments', 'imageStickerOverlay'] as const)('签名地址为空时禁用 %s', (feature) => {
-    const config = createConfig()
-    expect(getDisabledTooltip(config, ['laboratory', 'douyinApp', feature])).toContain('URL签名地址')
-  })
+  it.each(['commandParse', 'dailyWork', 'appComments', 'imageStickerOverlay'] as const)(
+    '签名地址为空时仍可使用 %s 的免签能力',
+    (feature) => {
+      const config = createConfig()
+      config.douyin.switch = true
+      config.douyin.sendContent = ['comment']
+      config.laboratory.douyinApp.dailyWork = true
+      expect(getDisabledTooltip(config, ['laboratory', 'douyinApp', feature])).toBe('')
+    }
+  )
 
   it('未启用抖音解析时禁用所有 App 实验室功能', () => {
     const config = createConfig()

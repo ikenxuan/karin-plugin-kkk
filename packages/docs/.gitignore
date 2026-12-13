@@ -7,8 +7,11 @@
 # test & build
 /coverage
 /.next/
+/.next-verify/
 /out/
 /build
+/public/home-template-previews/
+/public/home-template-fonts/
 *.tsbuildinfo
 .open-next
 .wrangler

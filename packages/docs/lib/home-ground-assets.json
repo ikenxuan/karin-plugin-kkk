@@ -1,0 +1,135 @@
+{
+  "color": {
+    "asset": "/home-world/rocks-ground-06-8k-color-f9fe524f1a65.avif",
+    "width": 8192,
+    "height": 8192,
+    "bytes": 29648817,
+    "sha256": "f9fe524f1a652120d44a4098ac79b836143270306a047271221c6a51b14342fd",
+    "colorSpace": "srgb",
+    "encoding": "AVIF quality 95, 4:4:4, native 8K; GPU generates the complete linear-light mip chain",
+    "sourceSha256": "9ab42d7859b242e3026512a4da41080cf271ed11692a552c07519dc313fcfa69"
+  },
+  "roughness": {
+    "asset": "/home-world/rocks-ground-06-8k-roughness-741c3658da00.jpg",
+    "width": 8192,
+    "height": 8192,
+    "bytes": 18217055,
+    "sha256": "741c3658da00da11677ac96c54ab1899bed5c9da418347ddea9989ba80863146",
+    "colorSpace": "",
+    "encoding": "Original supplied JPEG, copied byte-for-byte; worker expands to linear R8 and builds every mip",
+    "sourceSha256": "741c3658da00da11677ac96c54ab1899bed5c9da418347ddea9989ba80863146"
+  },
+  "normal": {
+    "asset": "/home-world/rocks-ground-06-8k-normal-b3475133efc1.ktx2",
+    "width": 8192,
+    "height": 8192,
+    "bytes": 80380145,
+    "sha256": "b3475133efc1c824056aa842e25ecaa5d0709ca4667121127296f390aa8475d8",
+    "colorSpace": "",
+    "encoding": "Unchanged UASTC RGB XYZ blocks, 14 unchanged authored mips, lossless Zstandard 19 repacking",
+    "sourceSha256": "92b03958bd9faaca4d2263e5fd25f812c8d8b405d4d8f9989c9f7757b6b9588f",
+    "sourceBytes": 84779032,
+    "parts": [
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part00-bd436a0d7ec1.bin",
+        "bytes": 4194304,
+        "sha256": "bd436a0d7ec13473348ad08668e577f5c9a33690316e881a31f8d8fd23f022a5"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part01-74f84052f6d3.bin",
+        "bytes": 4194304,
+        "sha256": "74f84052f6d324087790f89d4e0101889e0563794a58a7c424891ddbb3878e47"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part02-4abb5cd9f63d.bin",
+        "bytes": 4194304,
+        "sha256": "4abb5cd9f63d51a94c57575856336fa62a66c067cfb332097093584d0c791d79"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part03-69c3f3555110.bin",
+        "bytes": 4194304,
+        "sha256": "69c3f355511052351fa8dc723f1a7e9e80465ee254ff233c3667d645c68412bd"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part04-c929db5bca1d.bin",
+        "bytes": 4194304,
+        "sha256": "c929db5bca1d07b16f71f57161f022eabd9cb3952f00a08e94bf08ae3e364a75"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part05-a27e63e338d5.bin",
+        "bytes": 4194304,
+        "sha256": "a27e63e338d5b68999c6952d3edd6e72ab14cd6cf82ae75bed8d0843651f0af1"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part06-f13edfa55fe4.bin",
+        "bytes": 4194304,
+        "sha256": "f13edfa55fe4651903b25a4c034a332118f56b4b284b2caecb57db88a3c60cc9"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part07-ae399339935a.bin",
+        "bytes": 4194304,
+        "sha256": "ae399339935afea7f243678171544a442c4f968e2ee85deff3f63045eea88248"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part08-ea44db374e8c.bin",
+        "bytes": 4194304,
+        "sha256": "ea44db374e8cc27cf1a37aaa53a3c2d2302dcaafa65c6821f9937a825a1f3bdf"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part09-8b08b97a4182.bin",
+        "bytes": 4194304,
+        "sha256": "8b08b97a4182a2b71add0428bad30076b760a62b62e30e869de01a1300460ce8"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part10-6a67a9178f75.bin",
+        "bytes": 4194304,
+        "sha256": "6a67a9178f753cf9f78e4a7e4929dc25f5249a66c1c25d34d34aec4f6d1203b7"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part11-e2fdf314a2fd.bin",
+        "bytes": 4194304,
+        "sha256": "e2fdf314a2fd6bf683012392e8eae1c751b8840bff366834b29e4c45d490e018"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part12-e43537c075e8.bin",
+        "bytes": 4194304,
+        "sha256": "e43537c075e82b378a61e1db30e00674d5a30decb9ca83cdd4eff0326b07d6ab"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part13-7cb0a1b1240b.bin",
+        "bytes": 4194304,
+        "sha256": "7cb0a1b1240b05bb8c0b122b837bac49418f1d7784756f51c458e4c7375897b0"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part14-8b7603ad17bf.bin",
+        "bytes": 4194304,
+        "sha256": "8b7603ad17bf8d7688fc53df17b3c296146bebaa230232229d9bc248d89393b0"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part15-cd260e461048.bin",
+        "bytes": 4194304,
+        "sha256": "cd260e4610487bfb1b1ce61cac3d33a037b19af0d857894dda233c5e96bc72c4"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part16-d4d7920feeb6.bin",
+        "bytes": 4194304,
+        "sha256": "d4d7920feeb62300dc3d9c0c3fd8d3128eb2f504b5045552d7d9b306e336b96a"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part17-f9957daa4caf.bin",
+        "bytes": 4194304,
+        "sha256": "f9957daa4cafb47ea63c8213bdfb0e9c77112be9de585fa4a69c5eeb8e3161e5"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part18-291f90d14a9e.bin",
+        "bytes": 4194304,
+        "sha256": "291f90d14a9efc348cd8117cf450060f942aa38284f54a36d098e325ec1ce942"
+      },
+      {
+        "asset": "/home-world/rocks-ground-06-8k-normal-part19-93e06da22a2c.bin",
+        "bytes": 688369,
+        "sha256": "93e06da22a2c8c8a81eee8d5598542d5a79315dec8b73c8eccdabb627c0ba122"
+      }
+    ]
+  }
+}

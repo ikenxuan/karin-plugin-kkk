@@ -8,12 +8,17 @@ import type {
   DouyinVideoWorkResponse
 } from '@ikenxuan/amagi'
 
-type AwemeDetail = NonNullable<DouyinVideoWorkResponse['aweme_detail']>
+/** 普通 Web 的完整媒体结构；移动 Web 的可选字段在获取边界补齐。 */
+type AwemeDetail = Extract<NonNullable<DouyinVideoWorkResponse['aweme_detail']>, { video: { bit_rate: unknown[] } }>
 type DouyinAppParseAwemeDetail = DouyinAppParseWorkResponseSuccess['aweme_detail']
 
-/** 工作区旧声明产物可能还没有图上贴字字段，结构兜底与新生成响应类型保持兼容。 */
+export type DouyinWorkVideo = AwemeDetail['video']
+export type DouyinAppWorkVideo = NonNullable<DouyinAppParseAwemeDetail['video']>
+export type DouyinAnyWorkVideo = DouyinWorkVideo | DouyinAppWorkVideo
+
+/** Web/App 共用的贴字消费结构；图片级贴字可不携带 image_index。 */
 type DouyinStickerText = {
-  image_index: number
+  image_index?: number
   track_info?: string | null
   sticker_config?: string | null
   type?: number | null
@@ -25,10 +30,10 @@ type DouyinStickerText = {
   } | null
 }
 
-/** App 作品级悬浮贴字；image_index 使用从 0 开始的图片序号。 */
+/** 作品级悬浮贴字；image_index 使用从 0 开始的图片序号。 */
 export type DouyinAwemeSticker = NonNullable<DouyinAppParseAwemeDetail['interaction_stickers']>[number] | DouyinStickerText
 
-/** App 单张图片自身携带的悬浮贴字。 */
+/** 单张图片自身携带的悬浮贴字。 */
 export type DouyinImageSticker =
   | NonNullable<NonNullable<DouyinAppParseAwemeDetail['images']>[number]['interaction_stickers']>[number]
   | DouyinStickerText
@@ -172,6 +177,7 @@ export interface DouyinWorkDetailData {
   suggest_words?: {
     suggest_words?: Array<{
       hint_text?: string
+      scene?: string
       words?: Array<{ word?: string }>
     }>
   }
@@ -207,8 +213,8 @@ const parseArticleJson = (value: string): Record<string, unknown> => {
 }
 
 /**
- * 合并文章 App/Web 双端数据：Web 的 article_content 提供 Markdown 正文，App 的
- * fe_data / article_content 优先提供头图；Web 的正文图片与其余字段保留。
+ * 合并移动/桌面 Web 文章数据：桌面 Web 的 article_content 提供 Markdown 正文，
+ * 移动 Web 的 fe_data / article_content 优先提供头图；桌面 Web 的正文图片与其余字段保留。
  */
 export const mergeDouyinArticleInfo = (appInfo: DouyinArticleInfo, webInfo: DouyinArticleInfo): DouyinArticleInfo => {
   const appContent = parseArticleJson(appInfo.article_content)

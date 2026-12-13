@@ -54,14 +54,10 @@ const includesValue = (values: unknown, value: string): boolean => {
  * 所有配置项的禁用规则
  */
 export const disabledRules: DisabledRule[] = [
-  // ==================== 抖音 App 实验室功能 ====================
+  // ==================== 抖音扩展实验室功能 ====================
   {
     path: ['laboratory', 'douyinApp', 'commandParse'],
     rules: [
-      {
-        condition: (cfg) => !getValue<string>(cfg, ['laboratory', 'douyinApp', 'signUrl'], '').trim(),
-        message: '请先填写「URL签名地址」'
-      },
       {
         condition: (cfg) => !getValue<boolean>(cfg, ['douyin', 'switch'], false),
         message: '请先开启抖音「解析开关」'
@@ -72,10 +68,6 @@ export const disabledRules: DisabledRule[] = [
     path: ['laboratory', 'douyinApp', 'dailyWork'],
     rules: [
       {
-        condition: (cfg) => !getValue<string>(cfg, ['laboratory', 'douyinApp', 'signUrl'], '').trim(),
-        message: '请先填写「URL签名地址」'
-      },
-      {
         condition: (cfg) => !getValue<boolean>(cfg, ['douyin', 'switch'], false),
         message: '请先开启抖音「解析开关」'
       }
@@ -84,10 +76,6 @@ export const disabledRules: DisabledRule[] = [
   {
     path: ['laboratory', 'douyinApp', 'imageStickerOverlay'],
     rules: [
-      {
-        condition: (cfg) => !getValue<string>(cfg, ['laboratory', 'douyinApp', 'signUrl'], '').trim(),
-        message: '请先填写「URL签名地址」'
-      },
       {
         condition: (cfg) => !getValue<boolean>(cfg, ['douyin', 'switch'], false),
         message: '请先开启抖音「解析开关」'
@@ -101,10 +89,6 @@ export const disabledRules: DisabledRule[] = [
   {
     path: ['laboratory', 'douyinApp', 'appComments'],
     rules: [
-      {
-        condition: (cfg) => !getValue<string>(cfg, ['laboratory', 'douyinApp', 'signUrl'], '').trim(),
-        message: '请先填写「URL签名地址」'
-      },
       {
         condition: (cfg) => !getValue<boolean>(cfg, ['douyin', 'switch'], false),
         message: '请先开启抖音「解析开关」'

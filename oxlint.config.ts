@@ -8,7 +8,7 @@ export default defineConfig({
   env: {
     builtin: true
   },
-  ignorePatterns: ['**/node_modules', '**/dist', '**/lib', '**/Karin/**'],
+  ignorePatterns: ['**/node_modules', '**/dist', '**/lib', '**/Karin/**', 'packages/docs/public/home-world/basis/**'],
   rules: {
     'no-unused-vars': [
       'error',

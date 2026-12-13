@@ -1,32 +1,9 @@
-import { HomeLayout } from 'fumadocs-ui/layouts/home'
+import { HomeExperience } from '@/components/home/HomeExperience'
 
-import { ChangelogDropdown } from '@/components/changelog-dropdown'
-import { KKKLogo } from '@/components/kkk-logo'
-import { MirrorSiteDropdown } from '@/components/mirror-site-dropdown'
-import { AuroraBackground } from '@/components/ui/aurora-background'
-import { getChangelog } from '@/lib/changelog'
-import { baseOptions } from '@/lib/layout.shared'
-
-export default async function Layout({ children }: { children: React.ReactNode }) {
-  const changelogs = await getChangelog()
-  const latestVersion = changelogs.v2.latest || 'v2.x.x'
-
-  const homeOptions = baseOptions()
-
-  homeOptions.nav = {
-    ...homeOptions.nav,
-    title: <KKKLogo />,
-    children: (
-      <div className="flex gap-2 items-center ml-8">
-        <ChangelogDropdown latestVersion={latestVersion} />
-        <MirrorSiteDropdown />
-      </div>
-    )
-  }
-
+export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <AuroraBackground>
-      <HomeLayout {...homeOptions}>{children}</HomeLayout>
-    </AuroraBackground>
+    <div data-theme="dark" className="home-shell dark min-h-screen bg-[#0a0a0a] text-white">
+      <HomeExperience>{children}</HomeExperience>
+    </div>
   )
 }

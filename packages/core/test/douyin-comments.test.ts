@@ -164,6 +164,41 @@ describe('抖音 App 评论消费者', () => {
     runtime.getHeaders.mockResolvedValue({ 'content-type': 'image/png' })
   })
 
+  it('移动 Web 回复保留多图和 Live Photo，缺少用户头像时仍输出评论', async () => {
+    runtime.commentReplies.mockResolvedValue(
+      success('douyin.commentReplies', {
+        comments: [
+          comment('reply-mobile', '回复', {
+            user: { nickname: '移动用户' },
+            image_list: [
+              { origin_url: { url_list: ['https://example.test/plain.jpg'] } },
+              { origin_url: { url_list: ['https://example.test/live.jpg'] }, live_video: { url_list: ['https://example.test/live.mp4'] } }
+            ]
+          })
+        ]
+      })
+    )
+    const result = await douyinComments(commentsResponse([comment('comment-mobile', '正文')]), [], { requestMode: 'web-mobile' })
+
+    expect(result.CommentsData[0].replyComment?.[0]).toMatchObject({
+      nickname: '移动用户',
+      userimageurl: '',
+      image_list: ['https://example.test/plain.jpg', 'https://example.test/live.jpg'],
+      imageLivePhotos: [false, true]
+    })
+    expect(result.image_media).toEqual([
+      { imageUrl: 'https://example.test/plain.jpg' },
+      { imageUrl: 'https://example.test/live.jpg', liveVideoUrl: 'https://example.test/live.mp4' }
+    ])
+    expect(runtime.commentReplies).toHaveBeenCalledWith({
+      aweme_id: 'aweme-1',
+      comment_id: 'comment-mobile',
+      number: 2,
+      request_mode: 'web-mobile'
+    })
+    expect(runtime.appCommentReplies).not.toHaveBeenCalled()
+  })
+
   it('保留单条评论的多张图片和 Live Photo 视频源，并使用 App 回复接口', async () => {
     const firstImage = 'https://example.test/comment-1.jpg'
     const liveImage = 'https://example.test/comment-2.jpg'
