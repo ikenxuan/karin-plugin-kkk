@@ -6,18 +6,28 @@ import { useEffect, useRef } from 'react'
 import {
   createHomeLoadingHandoff,
   getHomeLoadingLogoSize,
-  getHomeLoadingPercentage,
+  getNextHomeLoadingPercentage,
   getHomeLogoTransitionShake,
   getHomeLogoFlightTarget,
+  getHomeLogoHandoffSchedule,
   getHomeSceneRevealProgress,
-  getHomeRevealTime,
+  advanceHomeRevealTime,
   HOME_LOGO_ANTICIPATION_DURATION,
-  HOME_LOGO_3D_SHAKE_DURATION
+  HOME_LOGO_TRANSITION_SHAKE_DURATION,
+  HOME_LOGO_HANDOFF_DURATION,
+  HOME_LOGO_SETTLE_DURATION,
+  getHomeLogoHandoffOpacities
 } from '@/lib/home-loading'
 import type { HomeLoadProgress } from '@/lib/home-loading'
-import { createHomeLoadingNumberRoll, measureHomeLoadingNumberRoll } from '@/lib/home-loading-number-roll'
+import {
+  createHomeLoadingNumberRoll,
+  getHomeLoadingNumberRollColumnPose,
+  HOME_LOADING_NUMBER_ROLL_DURATION_MS,
+  HOME_LOADING_NUMBER_ROLL_EASING,
+  measureHomeLoadingNumberRoll
+} from '@/lib/home-loading-number-roll'
 import type { HomeLoadingNumberRollFrame } from '@/lib/home-loading-number-roll'
-import { HOME_LOADING_PERCENTAGE_BACK_OUT } from '@/lib/home-loading-percentage'
+import { createHomeLoadingPercentageKeyframes, HOME_LOADING_PERCENTAGE_ENTRANCE_DURATION_MS } from '@/lib/home-loading-percentage'
 import {
   createHomeLoadingStoryboard,
   getHomeLoadingShotFrame,
@@ -89,7 +99,10 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
     let launchY = 0
     let launchScale = 1
     let percentageStartedAt: number | undefined
+    let percentageEntranceComplete = false
     let displayedPercent = -1
+    let percentageRollSettlesAt = 0
+    let rollTransitionFrame = 0
     let paintedShot = -1
     let paintedShotProgress = -1
     let drawingWorker: Worker | undefined
@@ -97,28 +110,34 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
     let drawingState: HomeLoadingStoryboardState | undefined
     let drawingSettled = false
     let percentageRoll: ReturnType<typeof createHomeLoadingNumberRoll> | undefined
-    let percentageRollFrame: HomeLoadingNumberRollFrame | undefined
-    let percentageRollPainted = false
+    let numberRollMaxDigitWidth = 1
     const digitColumns = Array.from(percentageValue.querySelectorAll<HTMLElement>('[data-home-loading-wheel-column]')).sort(
       (a, b) => Number(a.dataset.homeLoadingWheelColumn) - Number(b.dataset.homeLoadingWheelColumn)
     )
-    const digitRows = digitColumns.map((column) => Array.from(column.children) as HTMLElement[])
+    const digitTracks = digitColumns.map((column) => column.querySelector<HTMLElement>('[data-home-loading-wheel-track]')!)
     const percentageSuffix = percentageValue.querySelector<HTMLElement>('[data-home-loading-suffix]')!
-    const percentageEntrance = gsap.fromTo(
-      percentage,
-      { yPercent: reducedMotion ? 0 : 180, rotationX: reducedMotion ? 0 : -88, autoAlpha: 0 },
-      {
-        yPercent: 0,
-        rotationX: 0,
-        autoAlpha: 1,
-        duration: reducedMotion ? 0.12 : 0.72,
-        ease: reducedMotion ? 'none' : `back.out(${HOME_LOADING_PERCENTAGE_BACK_OUT})`,
-        paused: true
-      }
-    )
+    const numberRollElements = [...digitColumns, ...digitTracks, percentageSuffix]
+    const numberRollTransition = reducedMotion
+      ? 'none'
+      : `transform ${HOME_LOADING_NUMBER_ROLL_DURATION_MS}ms ${HOME_LOADING_NUMBER_ROLL_EASING}, opacity ${HOME_LOADING_NUMBER_ROLL_DURATION_MS}ms ${HOME_LOADING_NUMBER_ROLL_EASING}`
+    const percentageEntrance = percentage.animate(createHomeLoadingPercentageKeyframes(reducedMotion), {
+      duration: reducedMotion ? 120 : HOME_LOADING_PERCENTAGE_ENTRANCE_DURATION_MS,
+      easing: 'linear',
+      fill: 'both'
+    })
+    percentageEntrance.pause()
+    percentageEntrance.currentTime = 0
+    percentageEntrance.onfinish = () => {
+      // Release the native track before GSAP takes ownership of the later exit.
+      percentage.style.opacity = '1'
+      percentage.style.transform = 'none'
+      percentageEntranceComplete = true
+      percentageEntrance.cancel()
+    }
 
     const createPercentageRoll = () => {
       const metrics = measureHomeLoadingNumberRoll(percentageValue)
+      numberRollMaxDigitWidth = Math.max(...metrics.widths)
       percentageRoll = createHomeLoadingNumberRoll({
         value: displayedPercent < 0 ? 0 : displayedPercent,
         widths: metrics.widths,
@@ -127,42 +146,46 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
         letterSpacing: metrics.letterSpacing,
         reducedMotion
       })
-      percentageRollFrame = percentageRoll.sample(performance.now())
-      percentageRollPainted = false
-    }
-
-    const paintNumberRoll = (now: number) => {
-      if (!percentageRoll || !percentageRollFrame) return
-      percentageRollFrame = percentageRoll.sample(now)
-      const { columns, suffixX } = percentageRollFrame
-      digitColumns.forEach((column, place) => {
-        const wheel = columns[place]!
-        column.style.width = `${wheel.width}px`
-        column.style.opacity = String(wheel.opacity)
-        column.style.transform = `translate3d(${wheel.x}px, 0, 0)`
-        const base = Math.floor(wheel.position)
-        const fraction = wheel.position - base
-        digitRows[place]!.forEach((digit, index) => {
-          const step = index - 1
-          const value = String((((base + step) % 10) + 10) % 10)
-          if (digit.textContent !== value) digit.textContent = value
-          digit.style.transform = `translate(-50%, calc(-50% + ${(step - fraction) * 100}%))`
+      digitColumns.forEach((column) => {
+        column.style.width = `${numberRollMaxDigitWidth}px`
+      })
+      numberRollElements.forEach((element) => {
+        element.style.transition = 'none'
+      })
+      paintNumberRoll(percentageRoll.sample(performance.now()), numberRollMaxDigitWidth)
+      percentageRollSettlesAt = performance.now()
+      cancelAnimationFrame(rollTransitionFrame)
+      rollTransitionFrame = requestAnimationFrame(() => {
+        rollTransitionFrame = 0
+        numberRollElements.forEach((element) => {
+          element.style.transition = numberRollTransition
         })
       })
-      percentageSuffix.style.transform = `translate3d(${suffixX}px, 0, 0)`
-      percentageRollPainted = true
+    }
+
+    const paintNumberRoll = (frame: HomeLoadingNumberRollFrame, maxDigitWidth: number) => {
+      digitColumns.forEach((column, place) => {
+        const pose = getHomeLoadingNumberRollColumnPose(frame, place, maxDigitWidth)
+        column.style.opacity = String(pose.opacity)
+        column.style.transform = `translate3d(${pose.x}px, 0, 0)`
+        digitTracks[place]!.style.transform = `translate3d(0, ${-pose.position}em, 0)`
+      })
+      percentageSuffix.style.transform = `translate3d(${frame.suffixX}px, 0, 0)`
     }
 
     const paintPercentage = (realProgress: number, switching = false, now = performance.now()) => {
-      const percent = getHomeLoadingPercentage(realProgress, switching)
+      const percent = getNextHomeLoadingPercentage(realProgress, switching, displayedPercent)
       const changed = percent !== displayedPercent
       if (changed) {
         displayedPercent = percent
-        percentageRoll?.set(percent, now)
-        percentageRollFrame = percentageRoll?.sample(now)
+        if (percentageRoll) {
+          percentageRoll.set(percent, now)
+          const frame = percentageRoll.sample(now + HOME_LOADING_NUMBER_ROLL_DURATION_MS)
+          paintNumberRoll(frame, numberRollMaxDigitWidth)
+          percentageRollSettlesAt = now + (reducedMotion ? 0 : HOME_LOADING_NUMBER_ROLL_DURATION_MS)
+        }
         progressElement.setAttribute('aria-valuenow', String(percent))
       }
-      if (changed || !percentageRollFrame?.settled || !percentageRollPainted) paintNumberRoll(now)
     }
 
     const measureCorners = () => {
@@ -217,9 +240,8 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
       }
       if (percentageStartedAt === undefined && shouldShowHomeLoadingPercentage(state.shot, state.shotProgress, reducedMotion)) {
         percentageStartedAt = now
-      }
-      if (percentageStartedAt !== undefined && percentageEntrance.progress() < 1) {
-        percentageEntrance.totalTime(getHomeRevealTime(percentageStartedAt, now, percentageEntrance.duration()), false)
+        percentage.style.visibility = 'visible'
+        percentageEntrance.play()
       }
       paintPercentage(state.progress, false, now)
     }
@@ -239,10 +261,14 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
 
     const startReveal = (startedAt: number) => {
       revealing = true
-      percentageEntrance.pause()
+      percentageEntrance.cancel()
+      progress.setLogoHandoffProgress(0)
+      logoFace.style.opacity = '1'
       // The fourth shot settles at the exact orthographic origin of the 3D hand-off.
       camera.setAttribute('transform', `translate(${LOGO_CENTER} ${LOGO_CENTER}) scale(1) translate(${-LOGO_CENTER} ${-LOGO_CENTER})`)
       if (reducedMotion || !flightTarget) {
+        progress.setLogoHandoffProgress(1)
+        if (reducedMotion && !progress.getSnapshot().fallback) logoFace.style.opacity = '0'
         root.dataset.phase = 'revealing'
         root.style.pointerEvents = 'none'
         progress.setInteractionPhase('interactive')
@@ -255,19 +281,29 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
         root.style.cursor = 'none'
         progress.setInteractionPhase('anticipation')
         timeline = gsap.timeline({ paused: true, onComplete })
-        const shake = { progress: 0 }
+        const shake = { time: 0 }
         const flight = { progress: 0 }
+        const logoHandoff = { progress: 0 }
         const shakeDuration = 0.4
         const worldStart = HOME_LOGO_ANTICIPATION_DURATION
+        const handoffSchedule = getHomeLogoHandoffSchedule({
+          shakeDuration,
+          worldStart,
+          handoffDuration: HOME_LOGO_HANDOFF_DURATION,
+          interactiveDuration: HOME_LOGO_HANDOFF_DURATION + HOME_LOGO_SETTLE_DURATION
+        })
 
         timeline.to(
           shake,
           {
-            progress: 1,
-            duration: worldStart,
+            time: HOME_LOGO_TRANSITION_SHAKE_DURATION,
+            duration: HOME_LOGO_TRANSITION_SHAKE_DURATION,
             ease: 'none',
             onUpdate: () => {
-              const pose = getHomeLogoTransitionShake(shake.progress * worldStart)
+              progress.setLogoTransitionShakeTime(shake.time)
+              // The renderer owns both projected marks once the 3D flight starts.
+              if (shake.time >= worldStart) return
+              const pose = getHomeLogoTransitionShake(shake.time)
               gsap.set(logoShake, {
                 x: viewport.logoSize * pose.x,
                 y: viewport.logoSize * pose.y,
@@ -278,22 +314,42 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
           },
           0
         )
-        // Match the reference's 0.12s upward pop. Fill the drawn mark before handing it to opaque geometry.
+        // Match the upward pop and ease the outline fill over the full hand-off, not one short frame.
         timeline.to(logoFlight, { y: launchY, scale: launchScale, duration: 0.12, ease: 'power2.in' }, shakeDuration)
-        timeline.fromTo(fragments, { fillOpacity: 0 }, { fillOpacity: 1, duration: 0.12, ease: 'power2.in' }, shakeDuration)
+        timeline.to(
+          fragments,
+          { fillOpacity: 1, duration: handoffSchedule.fillEnd - handoffSchedule.fillStart, ease: 'power2.inOut' },
+          handoffSchedule.fillStart
+        )
+        // Fade into the moving, shaking model; the SVG follows its projected plane during the overlap.
+        timeline.to(
+          logoHandoff,
+          {
+            progress: 1,
+            duration: HOME_LOGO_HANDOFF_DURATION,
+            ease: 'none',
+            onUpdate: () => {
+              const opacity = getHomeLogoHandoffOpacities(logoHandoff.progress)
+              logoFace.style.opacity = String(opacity.outline)
+              progress.setLogoHandoffProgress(opacity.solid)
+            }
+          },
+          handoffSchedule.handoffStart
+        )
         timeline.call(
           () => {
+            gsap.set(logoShake, { clearProps: 'transform' })
+            logoFlight.style.transformOrigin = '0 0'
             backdrop.hidden = true
-            logoFace.style.visibility = 'hidden'
             root.dataset.phase = 'revealing'
             root.style.pointerEvents = 'none'
             progress.setInteractionPhase('world')
           },
           [],
-          worldStart
+          handoffSchedule.handoffStart
         )
-        timeline.call(() => progress.setInteractionPhase('interactive'), [], worldStart + HOME_LOGO_3D_SHAKE_DURATION)
-        // One uninterrupted clock: nothing asynchronous remains between the shake and the physical flip.
+        timeline.call(() => progress.setInteractionPhase('interactive'), [], handoffSchedule.interactiveAt)
+        // The physical flip starts with the crossfade, before the shared shake has settled.
         timeline.to(
           flight,
           {
@@ -305,7 +361,7 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
               progress.setSceneRevealProgress(getHomeSceneRevealProgress(flight.progress))
             }
           },
-          worldStart
+          handoffSchedule.flightStart
         )
       }
       timeline.to(
@@ -320,12 +376,15 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
         0
       )
       const duration = timeline.duration()
+      let revealTime = 0
+      let previousRevealFrameTime = startedAt
       const paintReveal = (now: number) => {
         frame = 0
-        // Advance by elapsed time, not frame count, so delayed frames cannot strand the reveal.
-        const time = getHomeRevealTime(startedAt, now, duration)
-        timeline?.totalTime(time, false)
-        if (time < duration) frame = requestAnimationFrame(paintReveal)
+        // A long WebGL frame must not consume the whole 2D/3D crossfade on the next update.
+        revealTime = advanceHomeRevealTime(revealTime, now - previousRevealFrameTime, duration)
+        previousRevealFrameTime = now
+        timeline?.totalTime(revealTime, false)
+        if (revealTime < duration) frame = requestAnimationFrame(paintReveal)
       }
       frame = requestAnimationFrame(paintReveal)
     }
@@ -342,7 +401,7 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
       paintStoryboard(state, now)
       if (snapshot.ready) {
         paintPercentage(1, true, now)
-        if (!percentageRollFrame?.settled) {
+        if (now < percentageRollSettlesAt) {
           frame = requestAnimationFrame(paintProgress)
           paintingProgress = false
           return
@@ -350,7 +409,7 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
       }
       // Keep full-scene GPU work out of the drawing and the percentage's entrance.
       // This milestone cannot depend on resource readiness: the scene still needs its preparation frames.
-      if (state.shot === 3 && state.shotProgress === 1 && percentageEntrance.progress() === 1) progress.finishDrawing()
+      if (state.shot === 3 && state.shotProgress === 1 && percentageEntranceComplete) progress.finishDrawing()
       const handoffPhase = handoff.advance(
         state.complete,
         snapshot.ready,
@@ -393,7 +452,6 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
           root.dataset.shotProgress = data.state.shotProgress.toFixed(4)
           if (data.type === 'settled') {
             drawingSettled = true
-            percentageEntrance.progress(1)
             paintedShot = -1
             paintStoryboard({ ...data.state, progress: progress.getSnapshot().progress })
             logoFace.style.visibility = ''
@@ -437,8 +495,9 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
     return () => {
       unsubscribe()
       cancelAnimationFrame(frame)
+      cancelAnimationFrame(rollTransitionFrame)
       timeline?.kill()
-      percentageEntrance.kill()
+      percentageEntrance.cancel()
       resizeObserver.disconnect()
       document.removeEventListener('visibilitychange', onVisibilityChange)
       drawingWorker?.terminate()
@@ -458,7 +517,7 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
       <div ref={backdropRef} aria-hidden="true" className="absolute inset-0 bg-[#0a0a0a]" />
       <div ref={drawingRef} aria-hidden="true" className="pointer-events-none absolute inset-0" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center">
-        <div ref={logoFlightRef} className="relative aspect-square w-[clamp(188px,23.6vw,402px)]">
+        <div ref={logoFlightRef} data-home-loading-logo-handoff className="relative aspect-square w-[clamp(188px,23.6vw,402px)]">
           <div ref={logoShakeRef} className="relative size-full">
             <div ref={logoFaceRef} className="size-full [transform-style:preserve-3d]" style={{ backfaceVisibility: 'hidden' }}>
               <svg aria-hidden="true" viewBox="0 0 178.23 178.23" className="block size-full overflow-visible">
@@ -506,11 +565,13 @@ export function HomeLoadingScreen({ progress, onComplete }: { progress: HomeLoad
           <span ref={percentageValueRef} className="relative inline-block h-[1em] w-0 shrink-0 gap-1" aria-hidden="true">
             {[2, 1, 0].map((place) => (
               <span key={place} data-home-loading-wheel-column={place} className="absolute inset-y-0 left-0 overflow-hidden text-center">
-                {[-1, 0, 1].map((step) => (
-                  <span key={step} className="absolute left-1/2 top-1/2 inline-block w-max tracking-normal will-change-transform">
-                    0
-                  </span>
-                ))}
+                <span data-home-loading-wheel-track className="absolute inset-x-0 top-0 flex flex-col">
+                  {Array.from({ length: place === 0 ? 101 : place === 1 ? 11 : 2 }, (_, index) => (
+                    <span key={index} className="flex h-[1em] w-full shrink-0 items-center justify-center leading-none tracking-normal">
+                      {index % 10}
+                    </span>
+                  ))}
+                </span>
               </span>
             ))}
             <span data-home-loading-suffix className="absolute left-0 top-[0.5em] text-[0.42em] leading-none tracking-[-0.03em]">

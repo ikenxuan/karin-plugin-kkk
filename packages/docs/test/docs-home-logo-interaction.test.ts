@@ -10,7 +10,7 @@ import * as bloom from '../lib/home-reference-bloom'
 const source = (name: string) => readFileSync(new URL(`../components/home/${name}.tsx`, import.meta.url), 'utf8')
 const shaders = readFileSync(new URL('../lib/home-world-shaders.ts', import.meta.url), 'utf8')
 const docsRequire = createRequire(new URL('../package.json', import.meta.url))
-const { BufferAttribute, BufferGeometry, Group, Mesh, Quaternion, Ray, Vector3 } = await import(
+const { BufferAttribute, BufferGeometry, Group, Mesh, PerspectiveCamera, Quaternion, Ray, Vector3 } = await import(
   pathToFileURL(docsRequire.resolve('three/src/Three.Core.js')).href
 )
 const identity = new Quaternion()
@@ -21,6 +21,45 @@ const rotationController = () => {
 }
 
 describe('home logo transition shake transform', () => {
+  it('keeps the fading SVG on the same projected plane while the 3D logo moves and turns', () => {
+    const project = motion.createHomeLogoHandoffProjection()
+    const camera = new PerspectiveCamera(90, 2, 0.1, 100)
+    camera.position.z = 10
+    camera.updateMatrixWorld(true)
+    const logo = new Group()
+    logo.scale.setScalar(2)
+    logo.updateMatrixWorld(true)
+
+    const rest = project(camera, logo.matrixWorld, 2, 800, 400, 80)
+    const topLeft = new Vector3(0, 0, 0).applyMatrix4(rest)
+    const bottomRight = new Vector3(80, 80, 0).applyMatrix4(rest)
+    expect(topLeft.x).toBeCloseTo(0)
+    expect(topLeft.y).toBeCloseTo(0)
+    expect(bottomRight.x).toBeCloseTo(80)
+    expect(bottomRight.y).toBeCloseTo(80)
+
+    logo.position.y = 1
+    logo.rotation.x = Math.PI / 3
+    logo.updateMatrixWorld(true)
+    const turned = project(camera, logo.matrixWorld, 2, 800, 400, 80)
+    const turnedTop = new Vector3(0, 0, 0).applyMatrix4(turned)
+    const turnedBottom = new Vector3(80, 80, 0).applyMatrix4(turned)
+    // A 60-degree tilt projects the upper edge at depth 10 - sqrt(3), and the lower at 10 + sqrt(3).
+    expect(turnedTop.x).toBeCloseTo(40 - 400 / (10 - Math.sqrt(3)))
+    expect(turnedTop.y).toBeCloseTo(40 - 400 / (10 - Math.sqrt(3)))
+    expect(turnedBottom.x).toBeCloseTo(40 + 400 / (10 + Math.sqrt(3)))
+    expect(turnedBottom.y).toBeCloseTo(40)
+  })
+
+  it('drives the 2D and 3D logo from the same continuously advancing shake clock', () => {
+    const loading = source('HomeLoadingScreen')
+    const world = source('HeroWorldCanvas')
+
+    expect(loading).toContain('progress.setLogoTransitionShakeTime(shake.time)')
+    expect(loading).toContain('getHomeLogoTransitionShake(shake.time)')
+    expect(world).toContain('loadProgress?.getLogoTransitionShakeTime() ?? HOME_LOGO_ANTICIPATION_DURATION')
+  })
+
   it('shakes the actual 3D model in screen space without replacing its baked flip', () => {
     const applyShake = motion.createHomeLogoShakeTransform()
     const logo = new Group()
@@ -316,13 +355,14 @@ describe('reference atmosphere, particle exit and solid logo', () => {
     expect(source('HeroWorldCanvas')).toContain('uInertia: { value: 0.95 }')
   })
 
-  it('writes opaque logo depth and never draws an adaptive focus border around the dragged model', () => {
+  it('keeps logo depth writes while fading between the SVG and 3D mark', () => {
     const world = source('HeroWorldCanvas')
     const material = world.slice(world.indexOf('const logoMat'), world.indexOf('for (const shape'))
-    expect(material).toContain('transparent: false')
+    expect(material).toContain('transparent: Boolean(loadProgress)')
     expect(material).toContain('depthWrite: true')
     expect(material).toContain('color = mix(vec3(1.34, 1.34, 1.27), color, uIgnition)')
-    expect(material).toContain('gl_FragColor = vec4(color * uFade, 1.0)')
+    expect(material).toContain('gl_FragColor = vec4(color * uFade, uHandoffOpacity)')
+    expect(world).toContain('uHandoffOpacity.value = logoHandoffOpacity')
     expect(world).not.toContain('focus-visible:ring')
   })
 

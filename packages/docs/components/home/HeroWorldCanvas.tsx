@@ -23,6 +23,7 @@ import type { HomeLoadProgress } from '@/lib/home-loading'
 import {
   createFrameLoop,
   createHomeLogoAirWall,
+  createHomeLogoHandoffProjection,
   createHomeLogoRotation,
   createHomeLogoShakeTransform,
   createHomeParticleFlow,
@@ -389,10 +390,11 @@ export function HeroWorldCanvas({ transitionProgressRef, journeyProgressRef, onF
       uHover: { value: 0 },
       uEntranceGlow: { value: 0 },
       uIgnition: { value: 1 },
-      uFade: { value: 1 }
+      uFade: { value: 1 },
+      uHandoffOpacity: { value: loadProgress ? 0 : 1 }
     }
     const logoMat = new THREE.ShaderMaterial({
-      transparent: false,
+      transparent: Boolean(loadProgress),
       depthWrite: true,
       toneMapped: false,
       uniforms: logoUniforms,
@@ -413,6 +415,7 @@ export function HeroWorldCanvas({ transitionProgressRef, journeyProgressRef, onF
         uniform float uEntranceGlow;
         uniform float uIgnition;
         uniform float uFade;
+        uniform float uHandoffOpacity;
         varying vec3 vNormal;
         varying vec3 vWorld;
         ${homeLogoFresnelShader}
@@ -424,7 +427,7 @@ export function HeroWorldCanvas({ transitionProgressRef, journeyProgressRef, onF
           vec3 color = uColor * faceShade * 0.85 + uEmission * (0.1 + fresnel * 1.8 + uHover * 0.3 + uEntranceGlow * 0.3);
           // Inverse of the output ACES curve at the loader's off-white; no bloom on the first shared frame.
           color = mix(vec3(1.34, 1.34, 1.27), color, uIgnition);
-          gl_FragColor = vec4(color * uFade, 1.0);
+          gl_FragColor = vec4(color * uFade, uHandoffOpacity);
         }
       `
     })
@@ -645,6 +648,8 @@ export function HeroWorldCanvas({ transitionProgressRef, journeyProgressRef, onF
     const logoHits: THREE.Intersection[] = []
     const logoRotation = createHomeLogoRotation()
     const applyLogoShake = createHomeLogoShakeTransform()
+    const projectLogoHandoff = createHomeLogoHandoffProjection()
+    const handoffLogo = document.querySelector<HTMLElement>('[data-home-loading-logo-handoff]')
     const particleFlow = createHomeParticleFlow()
     const logoIdleRotation = new THREE.Quaternion()
     const logoIdleEuler = new THREE.Euler()
@@ -911,6 +916,7 @@ export function HeroWorldCanvas({ transitionProgressRef, journeyProgressRef, onF
       const entranceLayout = loadProgress?.getLogoEntranceLayout()
       const sceneReveal = loadProgress?.getSceneRevealProgress() ?? introEase
       const entranceGlow = loadProgress ? getHomeLogoEntranceGlow(logoEntrance) : 0
+      const logoHandoffOpacity = loadProgress?.getLogoHandoffProgress() ?? 1
       const finalLogoScale = (1.65 + hoverVal * 0.06) * Math.min(1, camera.aspect / 0.85)
       logoFinalPosition.set(0, logoRestHeight + floatY, 0)
       if (entranceLayout && logoEntrance < 1) {
@@ -956,7 +962,8 @@ export function HeroWorldCanvas({ transitionProgressRef, journeyProgressRef, onF
           logoGroup.quaternion.premultiply(logoEntranceIdle)
         }
         // Continue the SVG's exact phase rather than restarting or dropping the shake at the 3D cut.
-        const shakeTime = HOME_LOGO_ANTICIPATION_DURATION + logoEntrance * HOME_REFERENCE_INTRO_DURATION
+        const shakeTime =
+          loadProgress?.getLogoTransitionShakeTime() ?? HOME_LOGO_ANTICIPATION_DURATION + logoEntrance * HOME_REFERENCE_INTRO_DURATION
         const shake = getHomeLogoTransitionShake(reducedMotion ? 0 : shakeTime)
         if (entranceRotationTaken) shake.rotation = 0
         applyLogoShake(logoGroup, camera.quaternion, Math.max(logoDimensions.x, logoDimensions.y), shake)
@@ -965,11 +972,23 @@ export function HeroWorldCanvas({ transitionProgressRef, journeyProgressRef, onF
       const logoEntranceAlpha = !loadProgress || entranceLayout || logoEntrance === 1 ? 1 : 0
       const logoFade = lighting.logo * introEase * logoEntranceAlpha
       logoUniforms.uFade.value = logoFade
+      logoUniforms.uHandoffOpacity.value = logoHandoffOpacity
       logoUniforms.uEntranceGlow.value = entranceGlow
       const ignition = loadProgress ? getHomeLogoEntranceIgnition(logoEntrance) : 1
       logoUniforms.uIgnition.value = ignition
-      logoGroup.visible = logoFade > 0.001
+      logoGroup.visible = logoFade > 0.001 && logoHandoffOpacity > 0.001
       logoGroup.updateMatrixWorld(true)
+      if (handoffLogo && entranceLayout && logoHandoffOpacity < 1 && loadProgress?.getInteractionSnapshot().logoInteractive) {
+        const matrix = projectLogoHandoff(
+          camera,
+          logoGroup.matrixWorld,
+          Math.max(logoDimensions.x, logoDimensions.y),
+          pointerViewport.width,
+          pointerViewport.height,
+          entranceLayout.logoSize
+        )
+        handoffLogo.style.transform = `matrix3d(${matrix.elements.join(',')})`
+      }
       logoAvailable = logoFade > 0.4 && (!loadProgress || loadProgress.getInteractionSnapshot().logoInteractive) && fadeOut < 0.52
       logoControl.tabIndex = logoAvailable ? 0 : -1
       if (!logoAvailable && dragPointer >= 0) releaseLogo(now / 1000)

@@ -7,6 +7,9 @@ const LOADING_LOGO_MIN_SIZE = 188
 const LOADING_LOGO_MAX_SIZE = 402
 export const HOME_LOGO_ANTICIPATION_DURATION = 0.52
 export const HOME_LOGO_3D_SHAKE_DURATION = 0.28
+export const HOME_LOGO_HANDOFF_DURATION = HOME_LOGO_3D_SHAKE_DURATION
+export const HOME_LOGO_SETTLE_DURATION = 0.12
+export const HOME_LOGO_TRANSITION_SHAKE_DURATION = HOME_LOGO_ANTICIPATION_DURATION + HOME_LOGO_HANDOFF_DURATION + HOME_LOGO_SETTLE_DURATION
 
 /** Set before hydration so the browser never paints a refreshed homepage at its prior scroll offset. */
 export const HOME_SCROLL_RESET_SCRIPT = `if (window.location.pathname === '/') { history.scrollRestoration = 'manual'; window.scrollTo(0, 0) }`
@@ -67,6 +70,8 @@ export function createHomeLoadProgress({ waitForGallery = false, waitForContent 
   let prepared = false
   let frameProgress = 0
   let logoEntranceProgress = 0
+  let logoHandoffProgress = 0
+  let logoTransitionShakeTime = 0
   let sceneRevealProgress = 0
   let logoEntranceLayout: HomeLogoEntranceLayout | undefined
   let logoEntranceRendered = false
@@ -115,6 +120,8 @@ export function createHomeLoadProgress({ waitForGallery = false, waitForContent 
     getInteractionSnapshot: () => interaction,
     setInteractionPhase,
     getLogoEntranceProgress: () => logoEntranceProgress,
+    getLogoHandoffProgress: () => logoHandoffProgress,
+    getLogoTransitionShakeTime: () => logoTransitionShakeTime,
     getSceneRevealProgress: () => sceneRevealProgress,
     getLogoEntranceLayout: () => logoEntranceLayout,
     isLogoEntranceRendered: () => logoEntranceRendered,
@@ -128,6 +135,8 @@ export function createHomeLoadProgress({ waitForGallery = false, waitForContent 
       interaction = HOME_INTRO_INTERACTIONS.loading
       logoEntranceLayout = layout
       logoEntranceProgress = 0
+      logoHandoffProgress = 0
+      logoTransitionShakeTime = 0
       sceneRevealProgress = 0
       logoEntranceRendered = false
       for (const listener of listeners) listener()
@@ -137,6 +146,12 @@ export function createHomeLoadProgress({ waitForGallery = false, waitForContent 
     },
     setLogoEntranceProgress(progress: number) {
       logoEntranceProgress = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0))
+    },
+    setLogoHandoffProgress(progress: number) {
+      logoHandoffProgress = getHomeLogoHandoffOpacities(progress).solid
+    },
+    setLogoTransitionShakeTime(time: number) {
+      logoTransitionShakeTime = Math.min(HOME_LOGO_TRANSITION_SHAKE_DURATION, Math.max(0, Number.isFinite(time) ? time : 0))
     },
     setSceneRevealProgress(progress: number) {
       sceneRevealProgress = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0))
@@ -190,6 +205,47 @@ export function createHomeLoadProgress({ waitForGallery = false, waitForContent 
 }
 
 export type HomeLoadProgress = ReturnType<typeof createHomeLoadProgress>
+
+/** Keep the SVG outline and solid 3D mark at complementary opacity through their hand-off. */
+export function getHomeLogoHandoffOpacities(progress: number) {
+  const solid = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0))
+  return { outline: 1 - solid, solid }
+}
+
+/** Start the 3D flight while both marks are still fading and sharing the same shake. */
+export function getHomeLogoHandoffSchedule({
+  shakeDuration,
+  worldStart,
+  handoffDuration,
+  interactiveDuration
+}: {
+  shakeDuration: number
+  worldStart: number
+  handoffDuration: number
+  interactiveDuration: number
+}) {
+  const handoffEnd = worldStart + handoffDuration
+  return {
+    fillStart: shakeDuration,
+    fillEnd: handoffEnd,
+    handoffStart: worldStart,
+    flightStart: worldStart,
+    interactiveAt: Math.max(handoffEnd, worldStart + interactiveDuration)
+  }
+}
+
+/** Keep a dropped main-thread frame from consuming most of the visible logo hand-off at once. */
+export function advanceHomeRevealTime(current: number, elapsedMs: number, duration: number) {
+  const end = Math.max(0, Number.isFinite(duration) ? duration : 0)
+  const time = Math.min(end, Math.max(0, Number.isFinite(current) ? current : 0))
+  const elapsed = Math.min(32, Math.max(0, Number.isFinite(elapsedMs) ? elapsedMs : 0))
+  return Math.min(end, time + elapsed / 1000)
+}
+
+/** Keep expensive Three.js initialization outside the 2D loading storyboard. */
+export function canLoadHomeSceneModules(progress: HomeLoadProgress | undefined) {
+  return !progress || progress.isDrawingComplete()
+}
 
 /** Keep gallery WebGL compilation and expensive KTR rasterisation out of the loading storyboard. */
 export function canPrepareHomeGallery(progress: HomeLoadProgress | undefined) {
@@ -251,14 +307,19 @@ export function createHomeLoadingHandoff() {
 export const getHomeLoadingPercentage = (progress: number, switching: boolean) =>
   switching ? 100 : Math.min(99, Math.max(0, Math.floor((Number.isFinite(progress) ? progress : 0) * 100)))
 
-/** A short shared impulse, peaking at the 2D/3D cut and settling before the rest of the flip. */
+/** Keep the displayed counter monotonic when a settled hand-off receives another storyboard sample. */
+export const getNextHomeLoadingPercentage = (progress: number, switching: boolean, displayed: number) =>
+  Math.max(displayed, getHomeLoadingPercentage(progress, switching))
+
+/** Keep the shared shake strong through the 2D/3D crossfade, then ease it out after the solid mark takes over. */
 export function getHomeLogoTransitionShake(time: number) {
-  const duration = HOME_LOGO_ANTICIPATION_DURATION + HOME_LOGO_3D_SHAKE_DURATION
+  const duration = HOME_LOGO_TRANSITION_SHAKE_DURATION
   const t = Math.min(duration, Math.max(0, Number.isFinite(time) ? time : 0))
   if (t === 0 || t === duration) return { x: 0, y: 0, rotation: 0, scale: 1 }
   const buildTime = Math.min(t, HOME_LOGO_ANTICIPATION_DURATION)
   const build = buildTime / HOME_LOGO_ANTICIPATION_DURATION
-  const amount = build ** 5 * (1 - smoothStep(HOME_LOGO_ANTICIPATION_DURATION, duration, t))
+  const handoffEnd = HOME_LOGO_ANTICIPATION_DURATION + HOME_LOGO_HANDOFF_DURATION
+  const amount = build ** 5 * (1 - smootherStep(handoffEnd, duration, t))
   const phase =
     Math.PI *
     2 *
@@ -449,6 +510,11 @@ export function getHomeLogoFlightTarget(
 const smoothStep = (start: number, end: number, progress: number) => {
   const value = Math.min(1, Math.max(0, (progress - start) / (end - start)))
   return value * value * (3 - 2 * value)
+}
+
+const smootherStep = (start: number, end: number, progress: number) => {
+  const value = Math.min(1, Math.max(0, (progress - start) / (end - start)))
+  return value ** 3 * (value * (value * 6 - 15) + 10)
 }
 
 /** Let the 3D logo flare before ambient sky and terrain rise out of the dark. */

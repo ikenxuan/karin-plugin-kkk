@@ -9,6 +9,7 @@ import {
   getHomeCopyCharacterScreenPosition,
   getHomeGalleryStickyTextTop
 } from './home-gallery-presentation'
+import { createHomeScrollActivityTracker } from './home-scroll-activity'
 import { createScrollReader, type createScrollSource } from './scroll-source'
 
 gsap.registerPlugin(CustomEase, ScrollTrigger, SplitText)
@@ -72,6 +73,7 @@ export function createHomeContentMotion(
   let destroyed = false
   let revealObserver: ReturnType<typeof createHomeCopyRevealObserver> | undefined
   const revealBlocks = new Map<HTMLElement, CopyBlock>()
+  const scrollActivity = createHomeScrollActivityTracker()
 
   const scroll = createScrollReader(scrollSource)
   const layoutTop = (node: HTMLElement) => {
@@ -260,10 +262,24 @@ export function createHomeContentMotion(
     ScrollTrigger.refresh()
   }
 
+  function clearHoveredCharacters() {
+    for (const block of blocks) {
+      for (const char of block.chars) {
+        if (!char.hovered) continue
+        char.hovered = false
+        char.node.style.transition = 'none'
+        char.node.style.opacity = ''
+      }
+    }
+  }
+
   function tick() {
     if (destroyed || reduced.matches || document.hidden || !canAnimate()) return
     const currentScroll = scroll()
     const scrolled = currentScroll !== lastScroll
+    const activity = scrollActivity.update(scrolled, performance.now())
+    if (activity.started) clearHoveredCharacters()
+    if (activity.settled) pointerDirty = true
     if (!scrolled && !pointerDirty) return
     if (header && finePointer.matches && scrolled) {
       const centre = headerTop + headerHeight / 2 - viewportHeight / 2
@@ -307,7 +323,7 @@ export function createHomeContentMotion(
           }
         }
       }
-      if (!finePointer.matches) continue
+      if (!finePointer.matches || activity.active) continue
       // GSAP caches these transforms; no layout measurement is needed in the scroll/pointer path.
       if (visible) {
         for (const line of block.lines) line.offsetY = Number(gsap.getProperty(line.node, 'y'))

@@ -40,6 +40,17 @@ export interface HomeLoadingNumberRollFrame {
   settled: boolean
 }
 
+export function getHomeLoadingNumberRollColumnPose(frame: HomeLoadingNumberRollFrame, place: number, maxDigitWidth: number) {
+  const column = frame.columns[place]!
+  const width = Math.max(column.width, Number.isFinite(maxDigitWidth) ? maxDigitWidth : column.width)
+
+  return {
+    x: column.x - (width - column.width) / 2,
+    position: column.position,
+    opacity: column.opacity
+  }
+}
+
 interface WheelState {
   fromPosition: number
   toPosition: number

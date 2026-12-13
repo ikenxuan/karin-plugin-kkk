@@ -4,17 +4,27 @@ import { HOME_GROUND, HOME_GROUND_NORMAL_PARTS } from '../lib/home-ground'
 import {
   createHomeLoadProgress,
   createHomeLoadingHandoff,
+  HOME_LOGO_HANDOFF_DURATION,
+  HOME_LOGO_ANTICIPATION_DURATION,
+  HOME_LOGO_3D_SHAKE_DURATION,
+  HOME_LOGO_SETTLE_DURATION,
+  HOME_LOGO_TRANSITION_SHAKE_DURATION,
   fetchHomeAsset,
   fetchHomeAssetChunks,
   canPrepareHomeGallery,
   clearHomeAssetRequestCache,
+  canLoadHomeSceneModules,
   getHomeLogoEntranceIgnition,
   getHomeLogoEntranceGlow,
+  getHomeLogoHandoffOpacities,
+  getHomeLogoHandoffSchedule,
   getHomeLogoTransitionShake,
   getHomeLogoFlightTarget,
   getHomeLogoFlightPose,
   getHomeLoadingLogoSize,
   getHomeLoadingPercentage,
+  getNextHomeLoadingPercentage,
+  advanceHomeRevealTime,
   getHomeSceneRevealProgress,
   getHomeRevealTime,
   hideHomeScrollbar,
@@ -32,6 +42,18 @@ afterEach(() => {
 })
 
 describe('homepage loading readiness', () => {
+  it('keeps the heavy WebGL scene modules unloaded until the 2D drawing finishes', () => {
+    const load = createHomeLoadProgress()
+    load.moduleReady()
+    load.assetProgress(HOME_WORLD_ASSETS[0]!, 100, 100)
+
+    expect(canLoadHomeSceneModules(load)).toBe(false)
+    expect(load.getSnapshot().progress).toBeGreaterThan(0)
+
+    load.finishDrawing()
+    expect(canLoadHomeSceneModules(load)).toBe(true)
+  })
+
   it('does not release interaction until the content motion has been prepared alongside the gallery', () => {
     const load = createHomeLoadProgress({ waitForGallery: true, waitForContent: true })
     load.moduleReady()
@@ -339,6 +361,56 @@ describe('cacheable high-resolution asset chunks', () => {
 })
 
 describe('logo hand-off into the pre-rendered world', () => {
+  it('starts 3D logo flight with the crossfade so its shared shake continues through the hand-off', () => {
+    expect(HOME_LOGO_HANDOFF_DURATION).toBe(HOME_LOGO_3D_SHAKE_DURATION)
+    const schedule = getHomeLogoHandoffSchedule({
+      shakeDuration: 0.4,
+      worldStart: 0.52,
+      handoffDuration: HOME_LOGO_HANDOFF_DURATION,
+      interactiveDuration: HOME_LOGO_HANDOFF_DURATION + HOME_LOGO_SETTLE_DURATION
+    })
+
+    expect(schedule).toEqual({ fillStart: 0.4, fillEnd: 0.8, handoffStart: 0.52, flightStart: 0.52, interactiveAt: 0.92 })
+    expect(getHomeLogoTransitionShake(schedule.flightStart).scale).toBeGreaterThan(1)
+    expect(getHomeLogoTransitionShake(schedule.fillEnd).scale).toBeCloseTo(1.06)
+    expect(getHomeLogoTransitionShake(schedule.interactiveAt)).toEqual({ x: 0, y: 0, rotation: 0, scale: 1 })
+  })
+
+  it('crossfades the outlined SVG into the solid 3D logo without an opacity gap', () => {
+    expect(HOME_LOGO_HANDOFF_DURATION).toBe(HOME_LOGO_3D_SHAKE_DURATION)
+    expect(getHomeLogoHandoffOpacities(0)).toEqual({ outline: 1, solid: 0 })
+    expect(getHomeLogoHandoffOpacities(0.5)).toEqual({ outline: 0.5, solid: 0.5 })
+    expect(getHomeLogoHandoffOpacities(1)).toEqual({ outline: 0, solid: 1 })
+    expect(getHomeLogoHandoffOpacities(2)).toEqual({ outline: 0, solid: 1 })
+  })
+
+  it('tracks and resets the 2D-to-3D logo hand-off progress', () => {
+    const load = createHomeLoadProgress()
+
+    expect(load.getLogoHandoffProgress()).toBe(0)
+    load.setLogoHandoffProgress(0.4)
+    expect(load.getLogoHandoffProgress()).toBe(0.4)
+
+    load.beginLogoEntrance({ logoSize: 200, launchY: 10, launchScale: 1.1 })
+    expect(load.getLogoHandoffProgress()).toBe(0)
+
+    load.setLogoHandoffProgress(2)
+    expect(load.getLogoHandoffProgress()).toBe(1)
+  })
+
+  it('shares the exact transition-shake time with the 3D renderer through the crossfade', () => {
+    const load = createHomeLoadProgress()
+
+    load.setLogoTransitionShakeTime(0.64)
+    expect(load.getLogoTransitionShakeTime()).toBe(0.64)
+
+    load.beginLogoEntrance({ logoSize: 200, launchY: 10, launchScale: 1.1 })
+    expect(load.getLogoTransitionShakeTime()).toBe(0)
+
+    load.setLogoTransitionShakeTime(HOME_LOGO_ANTICIPATION_DURATION + HOME_LOGO_3D_SHAKE_DURATION)
+    expect(load.getLogoTransitionShakeTime()).toBe(HOME_LOGO_ANTICIPATION_DURATION + HOME_LOGO_3D_SHAKE_DURATION)
+  })
+
   it('holds GPU preparation until the fourth shot and its percentage entrance finish, independently of asset readiness', async () => {
     const load = createHomeLoadProgress()
     const prepared: string[] = []
@@ -440,6 +512,24 @@ describe('logo hand-off into the pre-rendered world', () => {
     expect(getHomeLoadingPercentage(Number.NaN, false)).toBe(0)
   })
 
+  it('keeps the settled 100% target when later storyboard samples report resource progress again', () => {
+    const beforeReady = getNextHomeLoadingPercentage(1, false, 99)
+    const ready = getNextHomeLoadingPercentage(1, true, beforeReady)
+
+    expect(beforeReady).toBe(99)
+    expect(ready).toBe(100)
+    expect(getNextHomeLoadingPercentage(1, false, ready)).toBe(100)
+  })
+
+  it('does not skip the logo hand-off after a long main-thread frame', () => {
+    const afterStall = advanceHomeRevealTime(0.2, 373, 4.45)
+    const nextFrame = advanceHomeRevealTime(afterStall, 16, 4.45)
+
+    expect(afterStall).toBeCloseTo(0.232)
+    expect(nextFrame).toBeCloseTo(0.248)
+    expect(advanceHomeRevealTime(4.44, 100, 4.45)).toBe(4.45)
+  })
+
   it('carries the same shake phase across the upward pop and the 2D to 3D hand-off without resetting it', () => {
     expect(getHomeLogoTransitionShake(0)).toEqual({ x: 0, y: 0, rotation: 0, scale: 1 })
     expect(getHomeLogoTransitionShake(0.52).scale).toBeCloseTo(1.06)
@@ -454,16 +544,25 @@ describe('logo hand-off into the pre-rendered world', () => {
     }
   })
 
-  it('peaks at the renderer cut and releases within a brief 3D impulse, not throughout the entire flip', () => {
+  it('keeps the 3D shake active until the outline-to-solid hand-off finishes', () => {
     expect(getHomeLogoTransitionShake(0.52 + 0.05).scale).toBeGreaterThan(1.03)
-    expect(getHomeLogoTransitionShake(0.52 + 0.2).scale).toBeLessThan(1.02)
-    for (const time of [0.8, 1, 2, 0.52 + HOME_REFERENCE_INTRO_DURATION]) {
-      expect(getHomeLogoTransitionShake(time)).toEqual({ x: 0, y: 0, rotation: 0, scale: 1 })
-    }
+    expect(getHomeLogoTransitionShake(HOME_LOGO_ANTICIPATION_DURATION + HOME_LOGO_HANDOFF_DURATION / 2).scale).toBeGreaterThan(1.05)
+    expect(getHomeLogoTransitionShake(HOME_LOGO_ANTICIPATION_DURATION + HOME_LOGO_HANDOFF_DURATION).scale).toBeCloseTo(1.06)
+    expect(
+      getHomeLogoTransitionShake(HOME_LOGO_ANTICIPATION_DURATION + HOME_LOGO_HANDOFF_DURATION + HOME_LOGO_SETTLE_DURATION / 2).scale
+    ).toBeGreaterThan(1.02)
+    expect(getHomeLogoTransitionShake(HOME_LOGO_TRANSITION_SHAKE_DURATION)).toEqual({ x: 0, y: 0, rotation: 0, scale: 1 })
+    for (const time of [1, 2, 0.52 + HOME_REFERENCE_INTRO_DURATION])
+      expect(getHomeLogoTransitionShake(time)).toEqual({
+        x: 0,
+        y: 0,
+        rotation: 0,
+        scale: 1
+      })
   })
 
-  it('settles the brief shake with zero velocity while the rest of the 3D flight keeps playing', () => {
-    const end = 0.8
+  it('settles the shake after the crossfade with zero velocity while the rest of the 3D flight keeps playing', () => {
+    const end = HOME_LOGO_TRANSITION_SHAKE_DURATION
     const rest = { x: 0, y: 0, rotation: 0, scale: 1 }
     expect(getHomeLogoTransitionShake(end)).toEqual(rest)
     expect(getHomeLogoTransitionShake(end + 1)).toEqual(rest)

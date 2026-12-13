@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { getHomeLoadingPercentageFrame, HOME_LOADING_PERCENTAGE_BACK_OUT } from '../lib/home-loading-percentage'
+import {
+  createHomeLoadingPercentageKeyframes,
+  getHomeLoadingPercentageFrame,
+  HOME_LOADING_PERCENTAGE_BACK_OUT
+} from '../lib/home-loading-percentage'
 import type { HomeLoadingStoryboardState } from '../lib/home-loading-storyboard'
 import { KKK_LOGO_PATHS } from '../lib/kkk-logo'
 
@@ -127,6 +131,23 @@ describe('off-main-thread loading drawing', () => {
 })
 
 describe('loading percentage camera and handoff', () => {
+  it('gives the browser a complete transform and opacity track instead of requiring per-frame JS writes', () => {
+    const keyframes = createHomeLoadingPercentageKeyframes()
+
+    expect(keyframes).toHaveLength(61)
+    expect(keyframes[0]).toMatchObject({ offset: 0, opacity: 0, transform: 'translate3d(0, 180%, 0) rotateX(-88deg)' })
+    expect(keyframes.at(-1)).toMatchObject({ offset: 1, opacity: 1, transform: 'translate3d(0, 0%, 0) rotateX(0deg)' })
+    expect(keyframes[30]!.opacity).toBeCloseTo(getHomeLoadingPercentageFrame(860).opacity)
+    expect(keyframes.every((frame) => Object.keys(frame).every((key) => ['offset', 'transform', 'opacity'].includes(key)))).toBe(true)
+  })
+
+  it('removes percentage translation and rotation from the reduced-motion browser track', () => {
+    expect(createHomeLoadingPercentageKeyframes(true)).toEqual([
+      { offset: 0, opacity: 0, transform: 'none' },
+      { offset: 1, opacity: 1, transform: 'none' }
+    ])
+  })
+
   it('retains the delayed X-axis flip, compact rebound and fully settled final pose', () => {
     expect(getHomeLoadingPercentageFrame(499).visible).toBe(false)
     const start = getHomeLoadingPercentageFrame(500)

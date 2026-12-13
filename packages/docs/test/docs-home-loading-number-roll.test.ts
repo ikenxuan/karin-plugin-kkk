@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { createHomeLoadingNumberRoll } from '../lib/home-loading-number-roll'
+import { createHomeLoadingNumberRoll, getHomeLoadingNumberRollColumnPose } from '../lib/home-loading-number-roll'
 
 // Deliberately proportional: the narrow 1 must let the tens move inward.
 const widths = [60, 32, 55, 56, 58, 54, 59, 50, 62, 59]
@@ -38,6 +38,30 @@ describe('loading percentage digit wheels', () => {
     expect(middle.columns[1]!.x).toBeLessThan(-59.5)
     expect(middle.columns[0]!.width).toBeGreaterThan(32)
     expect(middle.columns[0]!.width).toBeLessThan(60)
+  })
+
+  it('keeps proportional glyph spacing while exposing transform-only wheel targets', () => {
+    const roll = createRoll(20)
+    const start = roll.sample(0)
+    roll.set(21, 0)
+    const end = roll.sample(280)
+
+    const startTens = getHomeLoadingNumberRollColumnPose(start, 1, 62)
+    const endTens = getHomeLoadingNumberRollColumnPose(end, 1, 62)
+    const endOnes = getHomeLoadingNumberRollColumnPose(end, 0, 62)
+
+    expect(endTens.x - startTens.x).toBe(14)
+    expect(endOnes.position).toBe(1)
+    expect(endOnes.opacity).toBe(1)
+  })
+
+  it('keeps wheel positions continuous across a carry for static digit tracks', () => {
+    const roll = createRoll(19)
+    roll.set(20, 0)
+    const end = roll.sample(280)
+
+    expect(getHomeLoadingNumberRollColumnPose(end, 0, 62).position).toBe(10)
+    expect(getHomeLoadingNumberRollColumnPose(end, 1, 62).position).toBe(2)
   })
 
   it('reveals the new tens and hundreds without snapping the old digits sideways', () => {

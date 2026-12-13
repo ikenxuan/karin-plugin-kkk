@@ -3,11 +3,11 @@
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import dynamic from 'next/dynamic'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { useScrollSource } from '@/components/lenis-provider'
 import { createHomeLayoutRefreshScheduler } from '@/lib/home-gallery-presentation'
-import { waitForHomeDrawing } from '@/lib/home-loading'
+import { canLoadHomeSceneModules, waitForHomeDrawing } from '@/lib/home-loading'
 import { getHomeWorldScrollState } from '@/lib/home-world-scroll'
 import { createScrollReader } from '@/lib/scroll-source'
 
@@ -25,6 +25,8 @@ function UnavailableWorld({ onFallback }: { onFallback?: () => void }) {
   useEffect(() => onFallback?.(), [onFallback])
   return null
 }
+
+const subscribeWithoutHomeProgress = () => () => {}
 
 const HeroWorldCanvas = dynamic(() => import('./HeroWorldCanvas').then((module) => module.HeroWorldCanvas).catch(() => UnavailableWorld), {
   ssr: false
@@ -48,6 +50,8 @@ export function OrchestratedHome() {
   const loadProgress = useHomeLoadProgress()
   const loading = useHomeLoading()
   const cursorMode = useHomeCursorMode()
+  const getCanLoadScenes = useCallback(() => canLoadHomeSceneModules(loadProgress), [loadProgress])
+  const canLoadScenes = useSyncExternalStore(loadProgress?.subscribe ?? subscribeWithoutHomeProgress, getCanLoadScenes, getCanLoadScenes)
   const spacerRef = useRef<HTMLDivElement>(null)
   const mainRef = useRef<HTMLElement>(null)
   const scrollIndicatorRef = useRef<HTMLDivElement>(null)
@@ -210,19 +214,19 @@ export function OrchestratedHome() {
       className="relative isolate min-h-screen w-full bg-[#0a0a0a] text-white data-[home-cursor-active=true]:cursor-none data-[home-cursor-active=true]:[&_a]:cursor-none data-[home-cursor-active=true]:[&_button]:cursor-none data-[home-cursor-active=true]:[&_[role=button]]:cursor-none"
     >
       <CustomCursor active={cursorMode === 'custom'} />
-      <HomeGalleryCanvas rootRef={mainRef} />
+      {canLoadScenes && <HomeGalleryCanvas rootRef={mainRef} />}
       <a href="#content" className="fixed left-5 top-5 z-50 -translate-y-24 rounded bg-white px-4 py-2 text-black focus:translate-y-0">
         跳到项目介绍
       </a>
       {!loading && <HomeSceneBrand />}
-      {!webglFallback ? (
+      {canLoadScenes && !webglFallback ? (
         <HeroWorldCanvas
           transitionProgressRef={transitionProgressRef}
           journeyProgressRef={journeyProgressRef}
           onFallback={handleFallback}
           loadProgress={loadProgress}
         />
-      ) : (
+      ) : webglFallback ? (
         <div
           ref={fallbackRef}
           className="pointer-events-none fixed inset-0 z-0"
@@ -233,7 +237,7 @@ export function OrchestratedHome() {
         >
           <AmbientParticles />
         </div>
-      )}
+      ) : null}
 
       <div className="h-[100svh]" aria-hidden="true">
         <div

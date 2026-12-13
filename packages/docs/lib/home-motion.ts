@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three'
-import type { Mesh, Object3D, Ray } from 'three'
+import type { Camera, Mesh, Object3D, Ray } from 'three'
 
 import { HOME_OVERHEAD_TRANSITION_END } from './home-world-scroll'
 
@@ -32,6 +32,26 @@ export function shouldContinueHomeWorldFrame(activity: {
     activity.pointer ||
     activity.cursorLight
   )
+}
+
+/** Project the fading SVG onto the turning 3D mark, retaining its exact perspective and screen-space shake. */
+export function createHomeLogoHandoffProjection() {
+  const cssToModel = new Matrix4()
+  const clipToCss = new Matrix4()
+  const projected = new Matrix4()
+
+  return (camera: Camera, modelWorld: Matrix4, modelDiameter: number, width: number, height: number, logoSize: number) => {
+    const scale = modelDiameter / logoSize
+    cssToModel.makeScale(scale, -scale, scale).setPosition(-modelDiameter / 2, modelDiameter / 2, 0)
+    clipToCss.set(width / 2, 0, 0, logoSize / 2, 0, -height / 2, 0, logoSize / 2, 0, 0, 1, 0, 0, 0, 0, 1)
+    projected
+      .copy(clipToCss)
+      .multiply(camera.projectionMatrix)
+      .multiply(camera.matrixWorldInverse)
+      .multiply(modelWorld)
+      .multiply(cssToModel)
+    return projected
+  }
 }
 
 /** Overlay the loader's screen-space jitter on a freshly sampled 3D flight, retaining its tumble and depth. */
