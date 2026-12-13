@@ -75,7 +75,6 @@ b {
 
   /* Meteors 组件动画（被迁移时遗漏） */
   --animate-meteor: meteor 5s linear infinite;
-  --animate-aurora: aurora 60s linear infinite;
 
   @keyframes meteor {
     0% {
@@ -91,19 +90,6 @@ b {
     }
   }
 
-  @keyframes aurora {
-    from {
-      background-position:
-        50% 50%,
-        50% 50%;
-    }
-
-    to {
-      background-position:
-        350% 50%,
-        350% 50%;
-    }
-  }
 }
 
 .dark {
