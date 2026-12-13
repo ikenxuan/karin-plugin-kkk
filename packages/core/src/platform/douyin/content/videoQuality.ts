@@ -1,11 +1,50 @@
-import type { DouyinVideoWorkResponse } from '@ikenxuan/amagi'
-
 import { Config } from '@/module/utils/config/Config'
 import { logger } from '@/module/utils/runtime/logger'
+import type { DouyinAppWorkVideo, DouyinWorkVideo } from '@/platform/douyin/types'
 
 /** 抖音视频源对象，对应 `aweme_detail.video.bit_rate` 数组项（直接复用 amagi 生成类型，避免手写漂移） */
-export type dyVideo = NonNullable<DouyinVideoWorkResponse['aweme_detail']>['video']['bit_rate'][number]
-type DouyinVideo = NonNullable<DouyinVideoWorkResponse['aweme_detail']>['video']
+export type dyVideo = NonNullable<DouyinWorkVideo['bit_rate']>[number] | NonNullable<DouyinAppWorkVideo['bit_rate']>[number]
+type DouyinVideoAddress = {
+  uri?: unknown
+  url_list?: unknown
+  url_key?: unknown
+  width?: unknown
+  height?: unknown
+  data_size?: unknown
+  file_cs?: unknown
+  file_hash?: unknown
+  res_enum?: unknown
+}
+type DouyinVideo = {
+  bit_rate?: unknown[] | null
+  play_addr?: unknown
+  play_addr_h264?: unknown
+  play_addr_265?: unknown
+  width?: number
+  height?: number
+  is_h265?: number
+}
+
+const asVideoAddress = (value: unknown): DouyinVideoAddress | undefined => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const address = value as Record<string, unknown>
+  return {
+    uri: address.uri,
+    url_list: address.url_list,
+    url_key: address.url_key,
+    width: address.width,
+    height: address.height,
+    data_size: address.data_size,
+    file_cs: address.file_cs,
+    file_hash: address.file_hash,
+    res_enum: address.res_enum
+  }
+}
+
+const addressUrls = (address: DouyinVideoAddress): string[] | undefined =>
+  Array.isArray(address.url_list) ? address.url_list.filter((url): url is string => typeof url === 'string') : undefined
+
+const addressNumber = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
 
 /** 插件内部使用的清晰度档位，取值域与 `Config.douyin.videoQuality` 保持一致 */
 export type DouyinQualityLevel = '4k' | '2k' | '1080p' | '720p' | '540p'
@@ -249,34 +288,50 @@ const hasByteVC2Marker = (urlKey: string | undefined): boolean => {
   return normalizedUrlKey.includes('bytevc2') || normalizedUrlKey.includes('bvc2')
 }
 
-const isByteVC2Address = (address: { url_key?: string; url_list?: string[] }, byteVC2Videos: dyVideo[]): boolean =>
-  hasByteVC2Marker(address.url_key) ||
-  byteVC2Videos.some((source) => address.url_list?.some((url) => source.play_addr.url_list.includes(url)))
+const isByteVC2Address = (address: DouyinVideoAddress, byteVC2Videos: dyVideo[]): boolean =>
+  hasByteVC2Marker(typeof address.url_key === 'string' ? address.url_key : undefined) ||
+  byteVC2Videos.some((source) => addressUrls(address)?.some((url) => source.play_addr.url_list.includes(url)))
 
 const createFallbackSource = (
   video: DouyinVideo,
-  address: NonNullable<DouyinVideo['play_addr_h264']> | NonNullable<DouyinVideo['play_addr_265']>,
+  address: DouyinVideoAddress,
   byteVC2Videos: dyVideo[],
   isByteVC1: boolean
 ): dyVideo | null => {
-  if (!address?.url_list?.[0]) return null
+  const urlList = addressUrls(address)
+  if (!urlList?.[0]) return null
   if (isByteVC2Address(address, byteVC2Videos)) return null
 
-  const qualityFromUrlKey = address.url_key?.match(/(?:^|_)(4k|2k|\d{3,4}p)(?:_|$)/i)?.[1]?.toLowerCase()
-  const qualityFromDimensions = address.width > 0 && address.height > 0 ? `${Math.min(address.width, address.height)}p` : undefined
-  const quality = qualityFromUrlKey ?? qualityFromDimensions
-  if (!quality) return null
+  const urlKey = typeof address.url_key === 'string' ? address.url_key : undefined
+  const qualityFromUrlKey = urlKey?.match(/(?:^|_)(4k|2k|\d{3,4}p)(?:_|$)/i)?.[1]?.toLowerCase()
+  const width = addressNumber(address.width ?? video.width)
+  const height = addressNumber(address.height ?? video.height)
+  const qualityFromDimensions = width > 0 && height > 0 ? `${Math.min(width, height)}p` : undefined
+  const quality = qualityFromUrlKey ?? qualityFromDimensions ?? '540p'
+  const firstRate = video.bit_rate?.[0]
+  const fps = typeof firstRate === 'object' && firstRate !== null && 'FPS' in firstRate ? firstRate.FPS : undefined
 
   return {
     bit_rate: 0,
     format: 'mp4',
-    FPS: video.bit_rate[0]?.FPS ?? 0,
+    FPS: typeof fps === 'number' ? fps : 0,
     gear_name: quality,
     HDR_bit: '',
     HDR_type: '',
     is_bytevc1: isByteVC1 ? 1 : 0,
     is_h265: isByteVC1 ? 1 : 0,
-    play_addr: address,
+    play_addr: {
+      ...address,
+      width,
+      height,
+      uri: typeof address.uri === 'string' ? address.uri : '',
+      url_list: urlList,
+      url_key: urlKey ?? '',
+      data_size: addressNumber(address.data_size),
+      file_cs: typeof address.file_cs === 'string' ? address.file_cs : '',
+      file_hash: typeof address.file_hash === 'string' ? address.file_hash : '',
+      res_enum: addressNumber(address.res_enum)
+    },
     quality_type: 0,
     video_extra: JSON.stringify({ definition: quality })
   }
@@ -284,12 +339,27 @@ const createFallbackSource = (
 
 /** 排除 ByteVC2 后按画质选择视频源，必要时回退到 H.264 或 ByteVC1 备用流。 */
 export const selectDouyinVideoSource = (video: DouyinVideo, videoQuality: string, maxAutoVideoSize?: number): dyVideo | null => {
-  const byteVC2Videos = video.bit_rate.filter(isByteVC2)
-  const compatibleVideos = video.bit_rate.filter((source) => !isByteVC2(source))
-  const h264Fallback = byteVC2Videos.length > 0 ? createFallbackSource(video, video.play_addr_h264, byteVC2Videos, false) : null
+  const rates = Array.isArray(video.bit_rate)
+    ? (video.bit_rate as dyVideo[]).filter(
+        (source) =>
+          source && typeof source === 'object' && Array.isArray(source.play_addr?.url_list) && source.play_addr.url_list.some(Boolean)
+      )
+    : []
+  const byteVC2Videos = rates.filter(isByteVC2)
+  const compatibleVideos = rates.filter((source) => !isByteVC2(source))
+  const h264Fallback =
+    (byteVC2Videos.length > 0 || compatibleVideos.length === 0) && asVideoAddress(video.play_addr_h264)
+      ? createFallbackSource(video, asVideoAddress(video.play_addr_h264)!, byteVC2Videos, false)
+      : null
   const byteVC1Fallback =
-    byteVC2Videos.length > 0 && !h264Fallback ? createFallbackSource(video, video.play_addr_265, byteVC2Videos, true) : null
-  const fallbackSource = h264Fallback ?? byteVC1Fallback
+    (byteVC2Videos.length > 0 || compatibleVideos.length === 0) && !h264Fallback && asVideoAddress(video.play_addr_265)
+      ? createFallbackSource(video, asVideoAddress(video.play_addr_265)!, byteVC2Videos, true)
+      : null
+  const directFallback =
+    compatibleVideos.length === 0 && !h264Fallback && !byteVC1Fallback && asVideoAddress(video.play_addr) && (video.is_h265 ?? 0) <= 1
+      ? createFallbackSource(video, asVideoAddress(video.play_addr)!, byteVC2Videos, video.is_h265 === 1)
+      : null
+  const fallbackSource = h264Fallback ?? byteVC1Fallback ?? directFallback
 
   if (fallbackSource) {
     const fallbackUrlKey = fallbackSource.play_addr.url_key
@@ -301,9 +371,9 @@ export const selectDouyinVideoSource = (video: DouyinVideo, videoQuality: string
   }
 
   const selected = douyinProcessVideos(compatibleVideos, videoQuality, maxAutoVideoSize)[0]
-  if (h264Fallback && selected?.play_addr.url_list[0] === h264Fallback.play_addr.url_list[0]) {
+  if (byteVC2Videos.length > 0 && h264Fallback && selected?.play_addr.url_list[0] === h264Fallback.play_addr.url_list[0]) {
     logger.debug(`检测到 ByteVC2 视频源，改用 H.264 备用流: ${h264Fallback.gear_name}`)
-  } else if (byteVC1Fallback && selected?.play_addr.url_list[0] === byteVC1Fallback.play_addr.url_list[0]) {
+  } else if (byteVC2Videos.length > 0 && byteVC1Fallback && selected?.play_addr.url_list[0] === byteVC1Fallback.play_addr.url_list[0]) {
     logger.debug(`检测到 ByteVC2 视频源，无可用 H.264 备用流，改用 ByteVC1 备用流: ${byteVC1Fallback.gear_name}`)
   }
 

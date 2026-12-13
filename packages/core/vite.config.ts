@@ -140,6 +140,7 @@ export default defineConfig({
       { find: 'ws', replacement: 'node-karin/ws' },
       { find: 'axios', replacement: 'node-karin/axios' },
       { find: '@', replacement: resolve(__dirname, './src') },
+      { find: /^@ikenxuan\/amagi$/, replacement: resolve(__dirname, '../amagi/packages/core/src/index.ts') },
       { find: '@kkk/richtext', replacement: resolve(__dirname, '../richtext/src/index.ts') },
       { find: '@template', replacement: resolve(__dirname, './ktr') },
       { find: 'amagi', replacement: resolve(__dirname, '../amagi/packages/core/src') }

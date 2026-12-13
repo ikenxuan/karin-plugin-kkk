@@ -23,14 +23,15 @@ import { processImageUrl } from '@/module/utils/media/ImageHelper'
 import { buildGoogleMotionPhoto } from '@/module/utils/media/MotionPhoto'
 import { logger } from '@/module/utils/runtime/logger'
 
+import { fetchDouyinCommentReplies, type DouyinCommentOptions } from './commentApi'
 import { pickChromiumImageUrl, processDouyinImageUrl } from './image'
 
 /** 一级评论（`douyin.comments` 的元素） */
-type DyComment = DouyinCommentsResponse['comments'][number]
+type DyComment = NonNullable<DouyinCommentsResponse['comments']>[number]
 /** `text_extra` 项：一级评论那支在生成树里有完整类型 */
 type DyTextExtra = DyComment['text_extra'][number]
 /** 回复评论（`douyin.commentReplies` 的元素） */
-type DyReplyComment = DouyinCommentRepliesResponse['comments'][number]
+type DyReplyComment = NonNullable<DouyinCommentRepliesResponse['comments']>[number]
 
 /**
  * 回复评论 + 图片列表。
@@ -103,7 +104,7 @@ const firstUrl = (...values: unknown[]): string | undefined => {
   return undefined
 }
 
-/** App 评论一项可以同时携带静态封面与 Live Photo 视频，Web 评论通常只有静态图。 */
+/** 移动 Web 与 App 评论均可同时携带多张静态图和 Live Photo 视频。 */
 const getCommentImageMedia = (imageList: unknown): DouyinCommentImageMedia[] => {
   if (!Array.isArray(imageList)) return []
 
@@ -400,7 +401,7 @@ export const sendDouyinCommentImages = async (event: Message, media: DouyinComme
 export const douyinComments = async (
   data: DouyinCommentsResponse | DouyinAppCommentsResponse,
   emojidata: RichTextEmojiDefinition[],
-  options: { app?: boolean } = {}
+  options: DouyinCommentOptions = {}
 ) => {
   const commentsData: DouyinCommentItem[] = []
   const imageUrls: string[] = []
@@ -410,8 +411,8 @@ export const douyinComments = async (
   for (const comment of data.comments) {
     const cid = comment.cid
     const aweme_id = comment.aweme_id
-    const nickname = comment.user.nickname
-    const userimageurl = pickChromiumImageUrl(comment.user.avatar_thumb.url_list) ?? ''
+    const nickname = comment.user?.nickname ?? '未知用户'
+    const userimageurl = pickChromiumImageUrl(comment.user?.avatar_thumb?.url_list) ?? ''
     const text = comment.text
     const ip = comment.ip_label ?? '未知'
     const label_type = comment.label_type ?? -1
@@ -447,9 +448,11 @@ export const douyinComments = async (
       imageMedia.push({ imageUrl: sticker })
     }
 
-    const replyComment = options.app
-      ? await douyinAppApi.commentReplies({ aweme_id, comment_id: cid, number: Config.douyin.subCommentLimit })
-      : await douyinWebApi.commentReplies({ aweme_id, comment_id: cid, number: Config.douyin.subCommentLimit })
+    const replyComment = await fetchDouyinCommentReplies(
+      { web: douyinWebApi, app: douyinAppApi },
+      { aweme_id, comment_id: cid, number: Config.douyin.subCommentLimit },
+      options
+    )
 
     const replyComments: DouyinReplyCommentItem[] = []
 
@@ -487,8 +490,8 @@ export const douyinComments = async (
 
         replyComments.push({
           create_time: replyItem.create_time,
-          nickname: replyItem.user.nickname,
-          userimageurl: pickChromiumImageUrl(replyItem.user.avatar_thumb.url_list) ?? '',
+          nickname: replyItem.user?.nickname ?? '未知用户',
+          userimageurl: pickChromiumImageUrl(replyItem.user?.avatar_thumb?.url_list) ?? '',
           text: replyRichText,
           digg_count: replyItem.digg_count,
           ip_label: replyItem.ip_label,

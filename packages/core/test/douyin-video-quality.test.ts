@@ -42,6 +42,21 @@ const createVideoWork = (isByteVC1: number, urlKey: string) => {
 }
 
 describe('抖音小众视频编码选源', () => {
+  it('移动 Web 没有码率表时从 play_addr 选择可播放源', () => {
+    const address = createVideoWork(0, '').play_addr_h264
+    const selected = selectDouyinVideoSource({ play_addr: address }, 'adapt')
+
+    expect(selected?.play_addr.url_list[0]).toBe('https://example.test/h264.mp4')
+    expect(formatDouyinQualityLabel(selected)).toBe('高清720P')
+  })
+
+  it('跳过缺少播放地址的码率项并使用作品级备用地址', () => {
+    const address = createVideoWork(0, '').play_addr_h264
+    const selected = selectDouyinVideoSource({ bit_rate: [{ format: 'mp4' }], play_addr: address }, '1080p')
+
+    expect(selected?.play_addr.url_list[0]).toBe('https://example.test/h264.mp4')
+  })
+
   it('唯一档位为 ByteVC2 时改用作品详情提供的 H.264 视频源', () => {
     const video = createVideoWork(2, 'v2800_bytevc2_540p_120212')
 

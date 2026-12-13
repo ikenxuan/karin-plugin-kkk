@@ -270,8 +270,11 @@ beforeEach(() => {
   runtime.config.laboratory.douyinApp.dailyWork = false
   runtime.config.laboratory.douyinApp.appComments = false
   runtime.config.laboratory.douyinApp.imageStickerOverlay = false
+  runtime.config.laboratory.douyinApp.signUrl = ''
   runtime.config.pushlist.douyin = []
-  runtime.web.work.mockResolvedValue(success('douyin.parseWork', { aweme_detail: videoWork }))
+  runtime.web.work.mockImplementation(async ({ aweme_id }: { aweme_id: string }) =>
+    success('douyin.parseWork', { aweme_detail: { ...videoWork, aweme_id } })
+  )
   runtime.web.comments.mockResolvedValue(success('douyin.comments', { comments: [], total: 0 }))
   runtime.app.work.mockResolvedValue(success('douyin.appParseWork', { aweme_detail: videoWork }))
   runtime.app.comments.mockResolvedValue(success('douyin.appComments', { comments: [], total: 0 }))
@@ -305,7 +308,102 @@ beforeEach(() => {
 })
 
 describe('抖音主解析消费者的 v7 Web API', () => {
-  it('App 只返回 ByteVC2 画质档时，下载地址和卡片使用同一个 H.264 备用流', async () => {
+  it('普通 Web 不可用时，移动 Web 只有播放地址也能发送视频', async () => {
+    runtime.config.laboratory.douyinApp.dailyWork = true
+    runtime.config.douyin.sendContent = ['video']
+    runtime.web.work.mockImplementation(async ({ request_mode }: { request_mode?: string }) => {
+      if (!request_mode) throw Object.assign(new Error('未返回详情'), { amagiCode: 'NOT_FOUND' })
+      return success('douyin.parseWork', {
+        aweme_detail: {
+          ...videoWork,
+          video: { duration: 2000, play_addr: { ...videoWork.video.bit_rate[0].play_addr, uri: 'video-id' } }
+        }
+      })
+    })
+    const { event } = createEvent()
+    const data: DouyinIdData = { type: 'one_work', aweme_id: 'aweme-1' }
+
+    expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
+    expect(runtime.downloadVideo).toHaveBeenCalledWith(
+      event,
+      expect.objectContaining({ video_url: 'https://example.test/video.mp4' }),
+      expect.anything()
+    )
+    expect(runtime.app.work).not.toHaveBeenCalled()
+  })
+
+  it('日常解析优先移动 Web，普通 Web 补充视频码率并保留日常标记', async () => {
+    runtime.config.laboratory.douyinApp.dailyWork = true
+    runtime.config.douyin.sendContent = ['info', 'video']
+    runtime.web.work.mockImplementation(async (params: { request_mode?: string }) =>
+      success('douyin.parseWork', {
+        aweme_detail:
+          params.request_mode === 'web-mobile'
+            ? {
+                ...videoWork,
+                is_story: 1,
+                ip_attribution: '上海',
+                video: { duration: 2000, play_addr: videoWork.video.bit_rate[0].play_addr }
+              }
+            : videoWork
+      })
+    )
+    runtime.app.work.mockRejectedValue(new Error('App 签名服务离线'))
+    const { event } = createEvent()
+    const data: DouyinIdData = { type: 'one_work', aweme_id: 'aweme-1' }
+
+    expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
+
+    expect(runtime.downloadVideo).toHaveBeenCalledWith(
+      event,
+      expect.objectContaining({ video_url: 'https://example.test/video.mp4' }),
+      expect.anything()
+    )
+    expect(runtime.renderWorkImage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        Detail_Data: expect.objectContaining({ is_story: 1, ip_attribution: '上海' })
+      })
+    )
+    expect(runtime.web.work).toHaveBeenCalledWith({ aweme_id: 'aweme-1', request_mode: 'web-mobile' })
+    expect(runtime.app.work).not.toHaveBeenCalled()
+  })
+
+  it('移动 Web 图集贴字无需 App 签名即可交付合成图片', async () => {
+    runtime.config.laboratory.douyinApp.dailyWork = true
+    runtime.config.laboratory.douyinApp.imageStickerOverlay = true
+    runtime.config.laboratory.douyinApp.signUrl = ''
+    const photo = 'https://example.test/web-sticker.jpg'
+    runtime.web.work.mockResolvedValue(
+      success('douyin.parseWork', {
+        aweme_detail: {
+          ...videoWork,
+          aweme_type: 68,
+          images: [{ clip_type: 2, width: 1080, height: 1920, url_list: [photo] }],
+          interaction_stickers: [
+            { image_index: 0, track_info: '[{"x":0.1,"y":0.2,"w":0.3,"h":0.05}]', tag_interaction: { title: 'Web 贴字' } }
+          ]
+        }
+      })
+    )
+    runtime.app.work.mockRejectedValue(new Error('未配置 App 签名'))
+    const { event, reply } = createEvent()
+    const data: DouyinIdData = { type: 'one_work', aweme_id: 'aweme-1' }
+
+    expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
+
+    expect(runtime.render).toHaveBeenCalledWith(
+      event,
+      'douyin/image-sticker',
+      expect.objectContaining({
+        image: photo,
+        stickers: [expect.objectContaining({ text: 'Web 贴字' })]
+      })
+    )
+    expect(reply).toHaveBeenCalledWith([image])
+    expect(runtime.app.work).not.toHaveBeenCalled()
+  })
+
+  it('移动 Web 只返回 ByteVC2 画质档时，下载地址和卡片使用同一个 H.264 备用流', async () => {
     runtime.config.laboratory.douyinApp.dailyWork = true
     runtime.config.douyin.sendContent = ['info', 'video']
     const h264 = {
@@ -318,6 +416,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     }
     const work = {
       ...videoWork,
+      aweme_id: '7713778196202668709',
       video: {
         ...videoWork.video,
         bit_rate: [
@@ -332,7 +431,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
         play_addr_h264: h264
       }
     }
-    runtime.app.work.mockResolvedValue(success('douyin.appParseWork', { aweme_detail: work }))
+    runtime.web.work.mockResolvedValue(success('douyin.appParseWork', { aweme_detail: work }))
     const { event } = createEvent()
     const data: DouyinIdData = { type: 'one_work', aweme_id: '7713778196202668709' }
 
@@ -345,7 +444,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     )
     expect(runtime.renderWorkImage).toHaveBeenCalledWith(
       expect.objectContaining({
-        videoSource: expect.objectContaining({ play_addr: h264 }),
+        videoSource: expect.objectContaining({ play_addr: expect.objectContaining(h264) }),
         shareLink: h264.url_list[0]
       })
     )
@@ -365,6 +464,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     }
     const bytevc2Work = {
       ...videoWork,
+      aweme_id: 'bytevc2-without-h264',
       video: {
         ...videoWork.video,
         bit_rate: [
@@ -397,6 +497,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     runtime.config.douyin.sendContent = ['video']
     const bytevc1Work = {
       ...videoWork,
+      aweme_id: 'bytevc1-work',
       video: {
         ...videoWork.video,
         bit_rate: [{ ...videoWork.video.bit_rate[0], is_bytevc1: 1 }]
@@ -433,6 +534,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
       success('douyin.parseWork', {
         aweme_detail: {
           ...videoWork,
+          aweme_id: 'bytevc1-burn-failure',
           video: { ...videoWork.video, bit_rate: [{ ...videoWork.video.bit_rate[0], is_bytevc1: 1 }] }
         }
       })
@@ -468,6 +570,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
       success('douyin.parseWork', {
         aweme_detail: {
           ...videoWork,
+          aweme_id: 'bytevc1-burn-exception',
           video: { ...videoWork.video, bit_rate: [{ ...videoWork.video.bit_rate[0], is_bytevc1: 1 }] }
         }
       })
@@ -537,16 +640,17 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     expect(consumer.workType).toBe('video')
   })
 
-  it('App 作品信息卡片跳过 HEIC 封面并选用同列表中的可显示备选', async () => {
+  it('移动 Web 作品信息卡片跳过 HEIC 封面并选用同列表中的可显示备选', async () => {
     runtime.config.laboratory.douyinApp.dailyWork = true
     runtime.config.douyin.sendContent = ['info']
     runtime.config.douyin.videoInfoMode = 'text'
     const heicCover = 'https://cdn.example.test/app-cover.heic?biz_tag=aweme_video'
     const jpgCover = 'https://cdn.example.test/app-cover.jpg'
-    runtime.app.work.mockResolvedValue(
+    runtime.web.work.mockResolvedValue(
       success('douyin.appParseWork', {
         aweme_detail: {
           ...videoWork,
+          aweme_id: 'aweme-heic-cover',
           statistics: { ...videoWork.statistics, recommend_count: 3 },
           video: {
             ...videoWork.video,
@@ -591,10 +695,11 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     runtime.config.laboratory.douyinApp.imageStickerOverlay = true
     const firstImageUrl = 'https://example.test/image-1.jpg'
     const secondImageUrl = 'https://example.test/image-2.jpg'
-    runtime.app.work.mockResolvedValue(
+    runtime.web.work.mockResolvedValue(
       success('douyin.appParseWork', {
         aweme_detail: {
           ...videoWork,
+          aweme_id: '7712002071218368953',
           aweme_type: 68,
           is_slides: false,
           preview_title: '贴字图集',
@@ -654,10 +759,11 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     runtime.config.laboratory.douyinApp.dailyWork = true
     runtime.config.laboratory.douyinApp.imageStickerOverlay = true
     const imageUrl = 'https://example.test/image-1.jpg'
-    runtime.app.work.mockResolvedValue(
+    runtime.web.work.mockResolvedValue(
       success('douyin.appParseWork', {
         aweme_detail: {
           ...videoWork,
+          aweme_id: '7712002071218368953',
           aweme_type: 68,
           is_slides: false,
           preview_title: '贴字图集',
@@ -687,10 +793,11 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     runtime.config.laboratory.douyinApp.dailyWork = true
     const firstImageUrl = 'https://example.test/image-1.jpg'
     const secondImageUrl = 'https://example.test/image-2.jpg'
-    runtime.app.work.mockResolvedValue(
+    runtime.web.work.mockResolvedValue(
       success('douyin.appParseWork', {
         aweme_detail: {
           ...videoWork,
+          aweme_id: '7712002071218368953',
           aweme_type: 68,
           is_slides: false,
           preview_title: '贴字图集',
@@ -724,18 +831,18 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     expect(sendForwardMsg.mock.calls[0]?.[1]).toEqual([[{ type: 'image', file: firstImageUrl }], [{ type: 'image', file: secondImageUrl }]])
     expect(JSON.stringify(sendForwardMsg.mock.calls[0]?.[1])).not.toContain('图上文字')
   })
-  it('开启日常作品解析后，单作品详情改用 App work 接口', async () => {
+  it('开启日常作品解析后优先移动 Web，普通 Web 补齐媒体，不依赖 App 签名', async () => {
     runtime.config.laboratory.douyinApp.dailyWork = true
     const { event } = createEvent()
     const data: DouyinIdData = { type: 'one_work', aweme_id: 'aweme-app-1' }
 
     expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
 
-    expect(runtime.app.work).toHaveBeenCalledWith({ aweme_id: 'aweme-app-1' })
-    expect(runtime.web.work).not.toHaveBeenCalled()
+    expect(runtime.web.work).toHaveBeenCalledWith({ aweme_id: 'aweme-app-1', request_mode: 'web-mobile' })
+    expect(runtime.app.work).not.toHaveBeenCalled()
   })
 
-  it('日常文章同时读取 Web 正文和 App 封面，再将合并结果交给文章模板', async () => {
+  it('日常文章合并 Web 正文与移动 Web 封面，再交给文章模板', async () => {
     runtime.config.laboratory.douyinApp.dailyWork = true
     runtime.config.douyin.sendContent = ['info']
     const awemeId = 'article-app-web-1'
@@ -745,6 +852,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     const webArticleContent = JSON.stringify({ markdown: '来自 Web 的可用正文' })
     const makeArticle = (article_content: string, head_poster_url: string) => ({
       ...videoWork,
+      aweme_id: awemeId,
       aweme_type: 163,
       article_info: {
         article_title: '文章标题',
@@ -753,14 +861,22 @@ describe('抖音主解析消费者的 v7 Web API', () => {
       }
     })
     runtime.app.work.mockResolvedValue(success('douyin.appParseWork', { aweme_detail: makeArticle(appArticleContent, appCoverUrl) }))
-    runtime.web.work.mockResolvedValue(success('douyin.parseWork', { aweme_detail: makeArticle(webArticleContent, webCoverUrl) }))
+    runtime.web.work.mockImplementation(async ({ request_mode }: { request_mode?: string }) =>
+      success('douyin.parseWork', {
+        aweme_detail: makeArticle(
+          request_mode === 'web-mobile' ? appArticleContent : webArticleContent,
+          request_mode === 'web-mobile' ? appCoverUrl : webCoverUrl
+        )
+      })
+    )
     const { event } = createEvent()
     const data: DouyinIdData = { type: 'one_work', aweme_id: awemeId }
 
     expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
 
-    expect(runtime.app.work).toHaveBeenCalledOnce()
-    expect(runtime.web.work).toHaveBeenCalledExactlyOnceWith({ aweme_id: awemeId })
+    expect(runtime.app.work).not.toHaveBeenCalled()
+    expect(runtime.web.work).toHaveBeenNthCalledWith(1, { aweme_id: awemeId, request_mode: 'web-mobile' })
+    expect(runtime.web.work).toHaveBeenNthCalledWith(2, { aweme_id: awemeId })
     const detail = runtime.renderWorkImage.mock.calls[0]?.[0]?.Detail_Data
     expect(JSON.parse(detail.article_info.article_content).markdown).toBe('来自 Web 的可用正文')
     expect(JSON.parse(detail.article_info.fe_data).head_poster_list.url_list[0]).toBe(appCoverUrl)
@@ -772,7 +888,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     runtime.config.douyin.videoInfoMode = 'image'
     runtime.web.work.mockResolvedValue(
       success('douyin.parseWork', {
-        aweme_detail: { ...videoWork, [storyField]: 1 }
+        aweme_detail: { ...videoWork, aweme_id: 'story-aweme-1', [storyField]: 1 }
       })
     )
     const { event, reply } = createEvent()
@@ -793,8 +909,9 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     )
   })
 
-  it('开启 App 评论和评论图片收集时使用 App 评论数据并交付带 Live Photo 的图片媒体', async () => {
+  it('开启评论扩展和评论图片收集时使用移动 Web 数据并交付带 Live Photo 的图片媒体', async () => {
     runtime.config.laboratory.douyinApp.appComments = true
+    runtime.config.laboratory.douyinApp.signUrl = 'http://signer.test'
     runtime.config.douyin.commentImageCollection = true
     runtime.config.douyin.sendContent = ['comment']
     const comment = {
@@ -814,9 +931,13 @@ describe('抖音主解析消费者的 v7 Web API', () => {
 
     expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
 
-    expect(runtime.app.comments).toHaveBeenCalledWith({ aweme_id: 'aweme-app-1', number: 3 })
-    expect(runtime.web.comments).not.toHaveBeenCalled()
-    expect(runtime.parseComments).toHaveBeenCalledWith({ comments: [{ cid: 'comment-1' }] }, [], { app: true })
+    expect(runtime.web.comments).toHaveBeenCalledWith({ aweme_id: 'aweme-app-1', number: 3, request_mode: 'web-mobile' })
+    expect(runtime.app.comments).not.toHaveBeenCalled()
+    expect(runtime.parseComments).toHaveBeenCalledWith({ comments: [], total: 0 }, [], {
+      app: false,
+      requestMode: 'web-mobile',
+      appFallback: true
+    })
     expect(runtime.sendCommentImages).toHaveBeenCalledWith(event, media, '视频简介')
   })
 

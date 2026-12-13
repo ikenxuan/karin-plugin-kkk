@@ -119,6 +119,34 @@ describe('抖音静态图片候选筛选', () => {
     expect(getWorkCoverUrl(workType as never, data as never)).toBe('')
   })
 
+  it('优先使用作者原始静态封面，动态截图只作回退', () => {
+    const authorCover = 'https://cdn.example.test/author-cover.jpg'
+    const workType = { mainType: 'video', isVideo: true }
+    const data = {
+      video: {
+        animated_cover: { url_list: ['https://cdn.example.test/video-screenshot.jpg'] },
+        cover_original_scale: { url_list: ['https://cdn.example.test/scaled-cover.jpg'] },
+        origin_cover: { url_list: [authorCover] },
+        cover: { url_list: ['https://cdn.example.test/cover.jpg'] }
+      }
+    }
+
+    expect(getWorkCoverUrl(workType as never, data as never)).toBe(authorCover)
+  })
+
+  it('作者封面只有低分辨率链接时仍优先于动态截图', () => {
+    const authorCover = 'https://cdn.example.test/author-cover~tplv-dy-360p.jpeg'
+    const workType = { mainType: 'video', isVideo: true }
+    const data = {
+      video: {
+        origin_cover: { url_list: [authorCover] },
+        animated_cover: { url_list: ['https://cdn.example.test/video-screenshot.jpg'] }
+      }
+    }
+
+    expect(getWorkCoverUrl(workType as never, data as never)).toBe(authorCover)
+  })
+
   it.each([
     {
       name: '视频封面',
