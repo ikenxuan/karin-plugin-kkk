@@ -95,7 +95,7 @@ describe('抖音文章 Markdown Apple emoji', () => {
     const html = await renderArticle('![普通图](https://example.com/image.png)\n\n![不可信图片](data:image/png;base64,AA==)')
 
     expect(html).toContain('src="https://example.com/image.png"')
-    expect(html).toContain('relative z-10 block h-auto w-full drop-shadow-2xl')
+    expect(html).toContain('block h-auto w-full rounded-[2rem] border border-border/20')
     expect(html).not.toContain('src="data:image/png;base64,AA=="')
     expect(html).not.toContain('alt="不可信图片"')
   })

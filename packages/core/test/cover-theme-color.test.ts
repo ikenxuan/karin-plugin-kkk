@@ -28,7 +28,7 @@ type CoverThemeApi = {
     darkRatio: number
   } | null
   getCoverUrl: (path: string, data: unknown) => string
-  resolveCoverTheme: (path: string, data: unknown) => Promise<{ useDarkTheme: boolean; coverColor?: string }>
+  resolveCoverTheme: (path: string, data: unknown) => Promise<{ useDarkTheme: boolean }>
 }
 
 const loadCoverThemeApi = async (): Promise<CoverThemeApi> =>
@@ -62,44 +62,28 @@ describe('智能封面综合色', () => {
     expect(analysis?.legacyUseDarkTheme).toBe(true)
   })
 
-  it('为文章智能主题使用与模板相同优先级的封面 URL', async () => {
+  it('只为启用智能主题的模板提取封面 URL', async () => {
     const { getCoverUrl } = await loadCoverThemeApi()
-    const data = {
-      cover_url: 'https://example.com/cover.jpg',
-      images: [
-        {
-          ai_high_image_url: 'https://example.com/ai.jpg',
-          high_image_url: 'https://example.com/high.jpg',
-          origin_image_url: 'https://example.com/origin.jpg',
-          markdown_url: 'https://example.com/markdown.jpg'
-        }
-      ]
-    }
 
-    expect(getCoverUrl('douyin/article-work', data)).toBe('https://example.com/cover.jpg')
-    expect(getCoverUrl('douyin/article-work', { ...data, cover_url: undefined })).toBe('https://example.com/ai.jpg')
+    expect(getCoverUrl('douyin/video-work', { image_url: 'https://example.com/video.jpg' })).toBe('https://example.com/video.jpg')
+    expect(getCoverUrl('douyin/article-work', { cover_url: 'https://example.com/article.jpg' })).toBe('')
   })
 
   it.each([
     [
       '灰度 PNG',
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGOYCQAAmwCarS5ItAAAAABJRU5ErkJggg==',
-      '#999999',
       false
     ],
     [
       '索引色 PNG',
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAMAAAAoyzS7AAAAA1BMVEVSREQt5siMAAAAAXRSTlP/beQ36wAAAApJREFUeJxjYAAAAAIAAUivpHEAAAAASUVORK5CYII=',
-      '#524444',
       true
     ]
-  ] as const)('解码模板捕获的%s data URI', async (_kind, coverUrl, coverColor, useDarkTheme) => {
+  ] as const)('解码智能主题模板捕获的%s data URI', async (_kind, coverUrl, useDarkTheme) => {
     const { resolveCoverTheme } = await loadCoverThemeApi()
 
-    await expect(resolveCoverTheme('douyin/article-work', { cover_url: coverUrl, images: [] })).resolves.toEqual({
-      coverColor,
-      useDarkTheme
-    })
+    await expect(resolveCoverTheme('douyin/video-work', { image_url: coverUrl })).resolves.toEqual({ useDarkTheme })
   })
 
   it('直接解码模板捕获的 JPEG data URI 封面', async () => {
@@ -109,27 +93,21 @@ describe('智能封面综合色', () => {
     const expected = analyzeCoverPixels(Buffer.from(jpeg.decode(jpegData, { useTArray: true }).data))
 
     await expect(
-      resolveCoverTheme('douyin/article-work', {
-        cover_url: `data:image/jpeg;base64,${jpegData.toString('base64')}`,
-        images: []
-      })
-    ).resolves.toEqual({ useDarkTheme: expected?.useDarkTheme, coverColor: expected?.averageColor })
+      resolveCoverTheme('douyin/video-work', { image_url: `data:image/jpeg;base64,${jpegData.toString('base64')}` })
+    ).resolves.toEqual({ useDarkTheme: expected?.legacyUseDarkTheme })
   })
 
-  it('智能文章主题同时返回封面综合色，并以该色决定文字主题', async () => {
+  it('纯色正文的抖音文章忽略智能封面，沿用自动主题选择', async () => {
     const { resolveCoverTheme } = await loadCoverThemeApi()
-    mockState.coverResponse = Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOYOXPmfwAGZQLLvyH1xAAAAABJRU5ErkJggg==',
-      'base64'
-    )
+    const coverUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGOYCQAAmwCarS5ItAAAAABJRU5ErkJggg=='
+    mockState.useDarkTheme = true
+    logger.info.mockClear()
 
-    await expect(resolveCoverTheme('douyin/article-work', { cover_url: 'https://example.com/cover.jpg', images: [] })).resolves.toEqual({
-      useDarkTheme: false,
-      coverColor: '#999999'
-    })
+    await expect(resolveCoverTheme('douyin/article-work', { cover_url: coverUrl, images: [] })).resolves.toEqual({ useDarkTheme: true })
+    expect(logger.info).not.toHaveBeenCalledWith(expect.stringContaining('封面智能主题: douyin/article-work'))
   })
 
-  it('其他封面智能主题仍沿用旧的像素分布判定且不注入文章背景色', async () => {
+  it('其他封面智能主题仍沿用既有像素分布判定', async () => {
     const { analyzeCoverPixels, resolveCoverTheme } = await loadCoverThemeApi()
     mockState.coverResponse = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAoAAAABCAYAAADn9T9+AAAAEElEQVR4nGNgYGD4j4xxAQCmkBvlvHjyoAAAAABJRU5ErkJggg==',
@@ -147,14 +125,12 @@ describe('智能封面综合色', () => {
     const { resolveCoverTheme } = await loadCoverThemeApi()
     const coverUrl = 'data:image/webp;base64,private-image-payload'
 
-    await expect(resolveCoverTheme('douyin/article-work', { cover_url: coverUrl, images: [] })).resolves.toEqual({
-      useDarkTheme: false
-    })
+    await expect(resolveCoverTheme('douyin/video-work', { image_url: coverUrl })).resolves.toEqual({ useDarkTheme: false })
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('image/webp;[base64 omitted]'))
     expect(logger.warn).not.toHaveBeenCalledWith(expect.stringContaining('private-image-payload'))
   })
 
-  it('只在智能主题模式下返回封面色，手动主题保持既有明暗选择', async () => {
+  it('手动主题保持既有明暗选择', async () => {
     const { resolveCoverTheme } = await loadCoverThemeApi()
     const data = { cover_url: 'https://example.com/cover.jpg', images: [] }
     mockState.theme = 2
