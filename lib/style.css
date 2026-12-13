@@ -14327,10 +14327,6 @@
     height: calc(var(--spacing) * 36);
   }
 
-  .h-38 {
-    height: calc(var(--spacing) * 38);
-  }
-
   .h-39 {
     height: calc(var(--spacing) * 39);
   }
@@ -14751,10 +14747,6 @@
     width: calc(var(--spacing) * 36);
   }
 
-  .w-38 {
-    width: calc(var(--spacing) * 38);
-  }
-
   .w-39 {
     width: calc(var(--spacing) * 39);
   }
@@ -15109,10 +15101,6 @@
 
   .min-w-37\.5 {
     min-width: calc(var(--spacing) * 37.5);
-  }
-
-  .min-w-38 {
-    min-width: calc(var(--spacing) * 38);
   }
 
   .min-w-40 {
@@ -17610,10 +17598,6 @@
 
   .pr-0 {
     padding-right: 0;
-  }
-
-  .pr-2 {
-    padding-right: calc(var(--spacing) * 2);
   }
 
   .pr-4 {
