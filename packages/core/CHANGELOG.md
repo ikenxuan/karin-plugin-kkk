@@ -2,6 +2,47 @@
 
 # Changelog
 
+## [2.46.0-beta.6](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0-beta.5...v2.46.0-beta.6) (2026-12-13)
+
+
+### ✨ 新功能
+
+* **douyin:** 优先使用 Web 接口并保留 App 回退 (#375) ([57b54a2](https://github.com/ikenxuan/karin-plugin-kkk/commit/57b54a2ec9271dad03161056eaf20320afe59c35))
+* **docs:** add immersive 3D homepage (#376) ([12a903e](https://github.com/ikenxuan/karin-plugin-kkk/commit/12a903ef6bbf6550e9490cb214f937a90607b15d))
+
+
+### 🐛 错误修复
+
+* **docs:** 支持移动端半浮点场景渲染 ([63d3716](https://github.com/ikenxuan/karin-plugin-kkk/commit/63d37165c4d26b8eee7b39716271eb0cb03850b6))
+* **docs:** 修复首页 3D 资源部署并增加磁盘缓存 ([16f26a5](https://github.com/ikenxuan/karin-plugin-kkk/commit/16f26a55cf77ede54d7e5efd368008b603e790cf))
+* 选集超时后引用最新消息并提醒发起人 ([a96974c](https://github.com/ikenxuan/karin-plugin-kkk/commit/a96974cdd5d636e79f667489ecfe1cf3d4b027a2))
+* 优化「#kkk更新帮助」的部分文案说明 ([ba87658](https://github.com/ikenxuan/karin-plugin-kkk/commit/ba876589357b7e9e47dbfa70668d10ee60450ceb))
+
+
+### 📝 文档更新
+
+* fix README badges and remove local plan file ([1ed3908](https://github.com/ikenxuan/karin-plugin-kkk/commit/1ed39085fb582afae25455945355e2a56abe5c36))
+
+
+### 💄 UI 优化
+
+* 重设计抖音文章模板并改用纯色正文背景 (#377) ([6876e81](https://github.com/ikenxuan/karin-plugin-kkk/commit/6876e81523ee264791a54fd2ac3990470478da1e))
+
+
+### 📦 依赖更新
+
+* 兼容依赖升级并同步构建约束 ([bf43e7b](https://github.com/ikenxuan/karin-plugin-kkk/commit/bf43e7bf8461d3feb090a2f69e667b330b3d4965))
+
+
+### 🏗️ 构建系统
+
+* 文档视频迁移至 Git LFS ([e64ebd9](https://github.com/ikenxuan/karin-plugin-kkk/commit/e64ebd9518e0267defa23742ee7d21431881c979))
+
+
+### 🧩 接口库更新
+
+* deps update. ([b9929cb](https://github.com/ikenxuan/karin-plugin-kkk/commit/b9929cb7c8b23600046fa84bd958ff246ed30235))
+
 ## [2.46.0-beta.5](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0-beta.4...v2.46.0-beta.5) (2026-12-03)
 
 
