@@ -9,9 +9,9 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/karin-plugin-kkk"><img src="https://img.shields.io/npm/v/karin-plugin-kkk?style=flat-square&logo=npm&logoColor=white&color=CB3837&label=npm" alt="npm 版本"></a>
-  <a href="https://www.npmjs.com/package/karin-plugin-kkk"><img src="https://img.shields.io/npm/dw/karin-plugin-kkk?style=flat-square&logo=npm&logoColor=white&color=CB3837&label=下载" alt="npm 周下载量"></a>
-  <a href="https://www.npmjs.com/package/karin-plugin-kkk"><img src="https://img.shields.io/npm/unpacked-size/karin-plugin-kkk?style=flat-square&logo=npm&color=CB3837&label=包大小" alt="npm 解包大小"></a>
-  <a href="./LICENSE"><img src="https://img.shields.io/github/license/ikenxuan/karin-plugin-kkk?style=flat-square&logo=github&label=许可证" alt="GPL-3.0 许可证"></a>
+  <a href="https://www.npmjs.com/package/karin-plugin-kkk"><img src="https://img.shields.io/npm/dw/karin-plugin-kkk?style=flat-square&logo=npm&logoColor=white&color=CB3837&label=%E4%B8%8B%E8%BD%BD" alt="npm 周下载量"></a>
+  <a href="https://www.npmjs.com/package/karin-plugin-kkk"><img src="https://img.shields.io/npm/unpacked-size/karin-plugin-kkk?style=flat-square&logo=npm&color=CB3837&label=%E5%8C%85%E5%A4%A7%E5%B0%8F" alt="npm 解包大小"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/github/license/ikenxuan/karin-plugin-kkk?style=flat-square&logo=github&label=%E8%AE%B8%E5%8F%AF%E8%AF%81" alt="GPL-3.0 许可证"></a>
 </p>
 
 <p align="center">

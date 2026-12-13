@@ -22,6 +22,7 @@ node_modules/
 
 # 其他
 napcat.quick.bat
+# 本地计划与临时文档，不纳入仓库
 /docs/
 
 node_modules/
