@@ -196,24 +196,16 @@ export const LivePhotoTip: React.FC<PosterProps<LivePhotoTipData>> = React.memo(
         />
       </div>
 
-      {/* 杂色层：配方取自 douyin/video-work 的杂色层，只补两处——
-          1) RGB 的对比再拉高一点，让斑点落在纯黑/纯白附近，不糊成中间调的灰雾；
-          2) 不挂 mix-blend-mode。整屏混合会把四团大模糊的背景层拖进同一次合成，
-             实测截图会卡死不再出帧；噪点层自带的噪声 alpha 已经保证"只有一部分像素参与"，
-             普通叠加同样不会蒙灰纱。
-          另外这里必须用内联 <svg> 元素：改成 SVG 的 background-image 平铺反而更慢，
-          Chromium 会为整块图层重新栅格化滤镜，1440 宽的画布直接卡住 */}
-      <svg
-        className="absolute inset-0 h-full w-full pointer-events-none"
-        style={{ opacity: dark ? 0.32 : 0.28 }}
-      >
+      {/* 单色离散颗粒只提供材质感，保持低透明度以免遮住正文和设备图标。
+          内联 SVG 配合普通叠加，避免整屏混合把背景大模糊层卷入同一次合成。 */}
+      <svg className="absolute inset-0 h-full w-full pointer-events-none" style={{ opacity: dark ? 0.1 : 0.08 }}>
         <filter id="kkkLivePhotoNoise">
           <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" stitchTiles="stitch" result="noise" />
           <feColorMatrix in="noise" type="saturate" values="0" result="gray" />
           <feComponentTransfer in="gray">
-            <feFuncR type="linear" slope="2.2" intercept="-0.6" />
-            <feFuncG type="linear" slope="2.2" intercept="-0.6" />
-            <feFuncB type="linear" slope="2.2" intercept="-0.6" />
+            <feFuncR type="discrete" tableValues="0 1" />
+            <feFuncG type="discrete" tableValues="0 1" />
+            <feFuncB type="discrete" tableValues="0 1" />
           </feComponentTransfer>
           <feComponentTransfer>
             <feFuncA type="linear" slope="1.7" intercept="-0.35" />

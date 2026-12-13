@@ -1,6 +1,10 @@
 * linguist-vendored
-
 *.ts linguist-vendored=false linguist-detectable
 *.tsx linguist-vendored=false linguist-detectable
-
 *.js linguist-vendored
+packages/docs/public/home-world/*.avif filter=lfs diff=lfs merge=lfs -text
+packages/docs/public/home-world/*.webp filter=lfs diff=lfs merge=lfs -text
+packages/docs/public/home-world/*.bin filter=lfs diff=lfs merge=lfs -text
+packages/docs/public/home-world/*.jpg filter=lfs diff=lfs merge=lfs -text
+packages/docs/public/home-world/*.ktx2 filter=lfs diff=lfs merge=lfs -text
+packages/docs/public/home-world/basis/*.wasm filter=lfs diff=lfs merge=lfs -text
