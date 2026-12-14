@@ -66,6 +66,8 @@ describe('智能封面综合色', () => {
     const { getCoverUrl } = await loadCoverThemeApi()
 
     expect(getCoverUrl('douyin/video-work', { image_url: 'https://example.com/video.jpg' })).toBe('https://example.com/video.jpg')
+    expect(getCoverUrl('douyin/musicinfo', { image_url: 'https://example.com/music.jpg' })).toBe('https://example.com/music.jpg')
+    expect(getCoverUrl('douyin/musicinfo', { image_url: '' })).toBe('')
     expect(getCoverUrl('douyin/article-work', { cover_url: 'https://example.com/article.jpg' })).toBe('')
   })
 
@@ -84,6 +86,14 @@ describe('智能封面综合色', () => {
     const { resolveCoverTheme } = await loadCoverThemeApi()
 
     await expect(resolveCoverTheme('douyin/video-work', { image_url: coverUrl })).resolves.toEqual({ useDarkTheme })
+  })
+
+  it('抖音音乐信息模板使用封面智能主题', async () => {
+    const { resolveCoverTheme } = await loadCoverThemeApi()
+    const coverUrl =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAMAAAAoyzS7AAAAA1BMVEVSREQt5siMAAAAAXRSTlP/beQ36wAAAApJREFUeJxjYAAAAAIAAUivpHEAAAAASUVORK5CYII='
+
+    await expect(resolveCoverTheme('douyin/musicinfo', { image_url: coverUrl })).resolves.toEqual({ useDarkTheme: true })
   })
 
   it('直接解码模板捕获的 JPEG data URI 封面', async () => {
@@ -137,5 +147,15 @@ describe('智能封面综合色', () => {
     mockState.useDarkTheme = true
 
     await expect(resolveCoverTheme('douyin/article-work', data)).resolves.toEqual({ useDarkTheme: true })
+  })
+
+  it('手动主题优先于抖音音乐信息模板的智能主题', async () => {
+    const { resolveCoverTheme } = await loadCoverThemeApi()
+    mockState.theme = 1
+    mockState.useDarkTheme = false
+
+    await expect(resolveCoverTheme('douyin/musicinfo', { image_url: 'data:image/webp;base64,private-image-payload' })).resolves.toEqual({
+      useDarkTheme: false
+    })
   })
 })

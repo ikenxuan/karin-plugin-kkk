@@ -72,7 +72,7 @@ const AppConfigPage = ({ config, renderers }: ConfigPageProps) => {
                   <Popover.Arrow />
                   <Popover.Heading>封面氛围背景</Popover.Heading>
                   <p className="mt-1 mb-5 text-sm text-muted">
-                    仅对使用封面氛围背景的模板生效（抖音视频/图文作品、B站视频信息、B站直播推荐动态）。
+                    仅对使用封面氛围背景的模板生效（抖音视频/图文作品、音乐信息、B站视频信息和直播推荐动态）。
                   </p>
                   <div className="flex flex-col gap-5">
                     {renderSlider(

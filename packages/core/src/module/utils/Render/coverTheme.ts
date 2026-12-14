@@ -11,7 +11,13 @@ import { logger } from '@/module/utils/runtime/logger'
  * 智能主题（Config.app.Theme === 3）只对有封面氛围背景的模板生效，
  * 深浅主题跟随封面明暗观感最好。文章正文使用纯色背景，不参与封面主题判断。
  */
-const SMART_THEME_PATHS = new Set(['douyin/video-work', 'douyin/image-work', 'douyin/mix', 'bilibili/dynamic/DYNAMIC_TYPE_LIVE_RCMD'])
+const SMART_THEME_PATHS = new Set([
+  'douyin/video-work',
+  'douyin/image-work',
+  'douyin/mix',
+  'douyin/musicinfo',
+  'bilibili/dynamic/DYNAMIC_TYPE_LIVE_RCMD'
+])
 
 type RGB = {
   r: number
@@ -42,7 +48,12 @@ type CoverThemeDecision = {
 export const getCoverUrl = (path: string, data: unknown): string => {
   if (!data || typeof data !== 'object') return ''
 
-  if (path === 'douyin/video-work' || path === 'douyin/mix' || path === 'bilibili/dynamic/DYNAMIC_TYPE_LIVE_RCMD') {
+  if (
+    path === 'douyin/video-work' ||
+    path === 'douyin/mix' ||
+    path === 'douyin/musicinfo' ||
+    path === 'bilibili/dynamic/DYNAMIC_TYPE_LIVE_RCMD'
+  ) {
     const imageUrl = (data as { image_url?: unknown }).image_url
     return typeof imageUrl === 'string' ? imageUrl : ''
   }
