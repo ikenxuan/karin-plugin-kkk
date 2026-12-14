@@ -11,8 +11,6 @@ import type { DouyinMusicInfoData } from './types'
 
 const coverMask = 'linear-gradient(black 0% 50%, #000e 59%, #000a 67%, #0004 80%, transparent 96%)'
 const numberFormat = new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumFractionDigits: 1 })
-const isLocalAsset = (url: string): boolean => url.startsWith('/') && !url.startsWith('//')
-const cssImageUrl = (url: string): string => `url(${JSON.stringify(url)})`
 
 /** 清晰封面逐渐融入取自同一封面的环境色，文字区再收束到主题底色。 */
 const MusicBackground: React.FC<{ src: string; ctx: PosterContext }> = ({ src, ctx }) => (
@@ -35,14 +33,8 @@ const MusicBackground: React.FC<{ src: string; ctx: PosterContext }> = ({ src, c
       >
         <Music2 size={280} strokeWidth={1} className="text-foreground/20" />
       </div>
-      {/* KTR 会改写 SVG href 的本地资源；远程图片用 CSS 背景，加载失败时自然露出占位。 */}
-      {src && isLocalAsset(src) ? (
-        <svg className="absolute inset-0 h-full w-full" xmlns="http://www.w3.org/2000/svg">
-          <image href={src} width="100%" height="100%" preserveAspectRatio="xMidYMid slice" />
-        </svg>
-      ) : (
-        src && <div aria-hidden="true" className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: cssImageUrl(src) }} />
-      )}
+      {/* 失败时下层主题渐变和音乐图标继续可见；真实 img 也能被 KTR 预览替换为占位图。 */}
+      {src && <img src={src} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" />}
       <div className="absolute inset-0" style={{ background: 'linear-gradient(#0a0e19f5, #0d0f1699 14%, transparent 30%)' }} />
     </div>
     <svg
@@ -104,15 +96,7 @@ const MusicAuthor: React.FC<{ data: DouyinMusicInfoData }> = ({ data }) => {
     <div className="mx-auto mt-14 flex w-fit max-w-[1060px] items-center justify-center gap-[30px] text-left">
       <div className="relative grid size-[118px] shrink-0 place-items-center overflow-hidden rounded-full bg-foreground/10 ring-2 ring-foreground/10">
         <UserRound size={64} strokeWidth={1.6} className="text-foreground/60" />
-        {avatar && isLocalAsset(avatar) ? (
-          <svg aria-hidden="true" className="absolute inset-0 h-full w-full" xmlns="http://www.w3.org/2000/svg">
-            <image href={avatar} width="100%" height="100%" preserveAspectRatio="xMidYMid slice" />
-          </svg>
-        ) : (
-          avatar && (
-            <div aria-hidden="true" className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: cssImageUrl(avatar) }} />
-          )
-        )}
+        {avatar && <img src={avatar} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" />}
       </div>
       <div className="min-w-0 wrap-anywhere">
         <h2 className="m-0 text-[52px] leading-[1.24] font-bold text-balance">{data.username?.trim() || '未知作者'}</h2>
