@@ -4,6 +4,13 @@
 @import 'highlight.js/styles/github-dark.css';
 @import '../font/bilifont/font.css';
 @import '../font/fansmedal-num/font.css';
+@font-face {
+  font-family: 'Noto Serif SC';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/image/font/noto-serif-sc-chinese-simplified-400-normal.woff2') format('woff2');
+}
 @theme {
   /* Geist Mono 只有拉丁字形，中文回退到海报正文的鸿蒙字体 */
   --font-mono: 'Geist Mono', 'HarmonyOS Sans SC';
@@ -41,7 +48,6 @@
   @import 'highlight.js/styles/github-dark.css';
 }
 
-
 /* 基础样式 */
 @layer base {
   * {
@@ -53,7 +59,10 @@
   }
 
   body {
-    font-family: HarmonyOS Sans SC, bilifont, fansmedal-num;
+    font-family:
+      HarmonyOS Sans SC,
+      bilifont,
+      fansmedal-num;
     line-height: 1.6;
     color: var(--theme-text);
     background-color: var(--theme-bg);
