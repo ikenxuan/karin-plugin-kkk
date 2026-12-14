@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+
 import type { AmagiSuccess } from '@ikenxuan/amagi'
 import type { Message } from 'node-karin'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -76,6 +78,7 @@ const runtime = vi.hoisted(() => {
     db: { syncConfigSubscriptions: vi.fn(), getGroupSubscriptions: vi.fn(), shouldFilter: vi.fn(), addAwemeCache: vi.fn() },
     cleanOldDynamicCache: vi.fn(),
     sendCommentImages: vi.fn(),
+    segment: { record: vi.fn((file: string, cache: boolean) => ({ type: 'record', file, cache })) },
     selectionTimeout: vi.fn()
   }
 })
@@ -128,7 +131,7 @@ vi.mock('node-karin', () => ({
     sendMsg: runtime.sendMsg
   },
   common: { sleep: async () => undefined, makeForward: (elements: unknown[]) => elements },
-  segment: { image: (file: string) => ({ type: 'image', file }), text: (text: string) => ({ type: 'text', text }) },
+  segment: { ...runtime.segment, image: (file: string) => ({ type: 'image', file }), text: (text: string) => ({ type: 'text', text }) },
   mkdirSync: vi.fn()
 }))
 vi.mock('@/module/utils/common/EmojiReaction', () => ({ createEmojiReactionFlow: vi.fn(), settleEmojiReaction: vi.fn() }))
@@ -1008,6 +1011,54 @@ describe('抖音主解析消费者的 v7 Web API', () => {
 
     expect(runtime.web.music).toHaveBeenCalledWith({ music_id: 'music-1' })
     expect(reply).toHaveBeenCalledWith('解析错误！未获取到音乐信息，无法下载', { reply: true })
+  })
+
+  it('音乐详情没有 sec_uid 时仍渲染海报并发送音频', async () => {
+    runtime.web.music.mockResolvedValue(
+      success('douyin.musicInfo', {
+        music_info: {
+          id: 12345,
+          title: 'We Never choose',
+          author: '阿峰',
+          owner_nickname: '',
+          cover_hd: { url_list: ['https://example.test/music-cover.png'] },
+          play_url: { uri: 'https://example.test/music.mp3' },
+          user_count: 1200
+        } as never
+      })
+    )
+    runtime.downloadFile.mockResolvedValue({ filepath: 'D:/test/music.mp3' })
+    const { event, reply } = createEvent()
+    const data: DouyinIdData = { type: 'music_work', music_id: '7699184595854035775' }
+    const audioBytes = Buffer.from('test audio bytes')
+    const readFileSync = vi.spyOn(fs, 'readFileSync').mockReturnValue(audioBytes)
+
+    try {
+      expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
+    } finally {
+      readFileSync.mockRestore()
+    }
+
+    const audio = `base64://${audioBytes.toString('base64')}`
+    expect(runtime.web.music).toHaveBeenCalledWith({ music_id: '7699184595854035775' })
+    expect(runtime.web.userProfile).not.toHaveBeenCalled()
+    expect(runtime.render).toHaveBeenCalledWith(
+      event,
+      'douyin/musicinfo',
+      expect.objectContaining({
+        desc: 'We Never choose',
+        username: '阿峰',
+        avater_url: '',
+        user_shortid: '',
+        fans: 0,
+        following_count: 0,
+        total_favorited: 0
+      })
+    )
+    expect(reply).toHaveBeenCalledWith(expect.arrayContaining([image]))
+    expect(runtime.downloadFile).toHaveBeenCalledWith('https://example.test/music.mp3', expect.any(Object))
+    expect(runtime.segment.record).toHaveBeenCalledWith(audio, false)
+    expect(reply).toHaveBeenCalledWith({ type: 'record', file: audio, cache: false })
   })
 
   it('使用 liveRoom 获取直播详情，保留 web_rid 与内部 room_id 参数', async () => {

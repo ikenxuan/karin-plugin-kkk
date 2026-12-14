@@ -1191,8 +1191,10 @@ export class DouYin extends Base {
           await this.e.reply('解析错误！未获取到音乐信息，无法下载', { reply: true })
           return true
         }
-        const sec_uid = musicInfo.sec_uid
-        const UserData = await this.amagi.douyin.web.userProfile({ sec_uid })
+        // PGC 音乐可能没有对应用户账号，主页数据只作为海报的可选补充。
+        const sec_uid = musicInfo.sec_uid?.trim()
+        const UserData = sec_uid ? await this.amagi.douyin.web.userProfile({ sec_uid }) : undefined
+        const user = UserData?.data.user
         // if (UserData.data.status_code === 2) {
         //   const new_UserData.data = await getDouyinData('搜索数据', Config.cookies.douyin, { query: data.music_info.author })
         //   if (new_UserData.data.data[0].type === 4 && new_UserData.data.data[0].card_unique_name === 'user') {
@@ -1221,13 +1223,13 @@ export class DouYin extends Base {
               musicInfo.avatar_large?.url_list,
               musicInfo.avatar_medium?.url_list,
               musicInfo.avatar_thumb?.url_list,
-              UserData.data.user.avatar_larger.url_list,
-              UserData.data.user.avatar_thumb?.url_list
+              user?.avatar_larger?.url_list,
+              user?.avatar_thumb?.url_list
             ) ?? '',
-          fans: UserData.data.user.mplatform_followers_count || UserData.data.user.follower_count,
-          following_count: UserData.data.user.following_count,
-          total_favorited: UserData.data.user.total_favorited,
-          user_shortid: UserData.data.user.unique_id === '' ? UserData.data.user.short_id : UserData.data.user.unique_id,
+          fans: user?.mplatform_followers_count || user?.follower_count || 0,
+          following_count: user?.following_count ?? 0,
+          total_favorited: user?.total_favorited ?? 0,
+          user_shortid: user ? (user.unique_id === '' ? user.short_id : user.unique_id) : '',
           share_url: musicInfo.play_url.uri,
           username:
             musicInfo?.original_musician_display_name || musicInfo.owner_nickname === '' ? musicInfo.author : musicInfo.owner_nickname
