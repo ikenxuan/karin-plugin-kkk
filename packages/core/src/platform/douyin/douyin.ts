@@ -1206,6 +1206,19 @@ export class DouYin extends Base {
           await this.e.reply('解析错误！该音乐抖音未提供下载链接，无法下载', { reply: true })
           return true
         }
+        const musicAuthor =
+          [musicInfo.original_musician_display_name, musicInfo.owner_nickname, musicInfo.author]
+            .map((author) => author?.trim())
+            .find(Boolean) ?? ''
+        const composerMessage = musicAuthor ? [`作曲: ${musicAuthor}\n`] : []
+        const avatarUrl = pickChromiumImageUrl(
+          !musicInfo.is_pgc ? musicInfo.avatar_large?.url_list : undefined,
+          !musicInfo.is_pgc ? musicInfo.avatar_medium?.url_list : undefined,
+          !musicInfo.is_pgc ? musicInfo.avatar_thumb?.url_list : undefined,
+          user?.avatar_larger?.url_list,
+          user?.avatar_thumb?.url_list
+        )
+        const hasAuthorProfile = Boolean(user || (!musicInfo.is_pgc && avatarUrl))
         img = await Render(this.e, 'douyin/musicinfo', {
           image_url:
             pickChromiumImageUrl(
@@ -1217,29 +1230,21 @@ export class DouYin extends Base {
           desc: musicInfo.title,
           music_id: musicInfo.id.toString(),
           create_time: Time(0),
-          user_count: Count(musicInfo.user_count),
-          avater_url:
-            pickChromiumImageUrl(
-              musicInfo.avatar_large?.url_list,
-              musicInfo.avatar_medium?.url_list,
-              musicInfo.avatar_thumb?.url_list,
-              user?.avatar_larger?.url_list,
-              user?.avatar_thumb?.url_list
-            ) ?? '',
-          fans: user?.mplatform_followers_count || user?.follower_count || 0,
-          following_count: user?.following_count ?? 0,
-          total_favorited: user?.total_favorited ?? 0,
+          user_count: Number.isFinite(musicInfo.user_count) ? Count(musicInfo.user_count) : '',
+          material_use_count: Number.isFinite(musicInfo.material_use_count) ? Count(musicInfo.material_use_count) : '',
+          duration: musicInfo.duration,
+          is_pgc: musicInfo.is_pgc,
+          cover_color_hsv: musicInfo.cover_color_hsv,
+          has_author_profile: hasAuthorProfile,
+          avater_url: avatarUrl ?? '',
+          fans: user ? (user.mplatform_followers_count ?? user.follower_count) : undefined,
+          following_count: user?.following_count,
+          total_favorited: user?.total_favorited,
           user_shortid: user ? (user.unique_id === '' ? user.short_id : user.unique_id) : '',
           share_url: musicInfo.play_url.uri,
-          username:
-            musicInfo?.original_musician_display_name || musicInfo.owner_nickname === '' ? musicInfo.author : musicInfo.owner_nickname
+          username: musicAuthor
         })
-        await this.e.reply([
-          ...img,
-          `\n正在上传 ${musicInfo.title}\n`,
-          `作曲: ${musicInfo.original_musician_display_name || musicInfo.owner_nickname === '' ? musicInfo.author : musicInfo.owner_nickname}\n`,
-          `music_id: ${musicInfo.id}`
-        ])
+        await this.e.reply([...img, `\n正在上传 ${musicInfo.title}\n`, ...composerMessage, `music_id: ${musicInfo.id}`])
         const musicFile = await downloadFile(musicInfo.play_url.uri, {
           title: `Douyin_Music_${Date.now()}.mp3`,
           headers: this.headers

@@ -1023,7 +1023,11 @@ describe('抖音主解析消费者的 v7 Web API', () => {
           owner_nickname: '',
           cover_hd: { url_list: ['https://example.test/music-cover.png'] },
           play_url: { uri: 'https://example.test/music.mp3' },
-          user_count: 1200
+          user_count: 168043,
+          material_use_count: 146068,
+          duration: 40,
+          is_pgc: true,
+          cover_color_hsv: { h: 210, s: 23, v: 10 }
         } as never
       })
     )
@@ -1048,11 +1052,17 @@ describe('抖音主解析消费者的 v7 Web API', () => {
       expect.objectContaining({
         desc: 'We Never choose',
         username: '阿峰',
+        is_pgc: true,
+        duration: 40,
+        user_count: '168043',
+        material_use_count: '146068',
+        cover_color_hsv: { h: 210, s: 23, v: 10 },
+        has_author_profile: false,
         avater_url: '',
         user_shortid: '',
-        fans: 0,
-        following_count: 0,
-        total_favorited: 0
+        fans: undefined,
+        following_count: undefined,
+        total_favorited: undefined
       })
     )
     expect(reply).toHaveBeenCalledWith(expect.arrayContaining([image]))
