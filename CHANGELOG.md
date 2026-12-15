@@ -2,6 +2,23 @@
 
 # Changelog
 
+## [2.46.0-rc.0](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0-beta.6...v2.46.0-rc.0) (2026-12-15)
+
+
+### ✨ 新功能
+
+* 重设计抖音音乐信息海报并兼容无账号音乐 (#378) ([a3d783e](https://github.com/ikenxuan/karin-plugin-kkk/commit/a3d783ea2a3eef8068cb0aa706bf20d7297b44de))
+
+
+### 🐛 错误修复
+
+* 支持 RedNote 链接解析 (#379) ([3628146](https://github.com/ikenxuan/karin-plugin-kkk/commit/3628146cf4b8686be826c78746ced5e205dd3735))
+
+
+### 🧩 接口库更新
+
+* updat ([a96a2dd](https://github.com/ikenxuan/karin-plugin-kkk/commit/a96a2dd30acf907ad13998b7eb926402e7780aed))
+
 ## [2.46.0-beta.6](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0-beta.5...v2.46.0-beta.6) (2026-12-13)
 
 
