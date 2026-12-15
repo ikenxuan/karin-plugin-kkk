@@ -231,6 +231,31 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
     noSigner()
   })
 
+  it('移动 Web 遇到来源限制时，用普通 Web 确认同一作品', async () => {
+    runtime.douyinResponse = (url) =>
+      url.searchParams.get('aid') === '1128'
+        ? { data: { status_code: 0, filter_detail: { filter_reason: 'base_charge_limit_source' } } }
+        : { data: { status_code: 0, aweme_detail: work } }
+
+    const result = await fetchDouyinWork(api(), awemeId, { preferMobile: true, appFallback: true })
+
+    expect(result.data.aweme_detail.aweme_id).toBe(awemeId)
+    expect(selectDouyinVideoSource(result.data.aweme_detail.video!, '1080p')?.play_addr.url_list).toEqual(address.url_list)
+    expect(platformRequests()).toHaveLength(2)
+    expect(runtime.requests.some(({ url }) => new URL(url).hostname === 'signer.test')).toBe(false)
+  })
+
+  it('普通 Web 也返回来源限制时保留原错误，不继续调用 App', async () => {
+    runtime.douyinResponse = () => ({ data: { status_code: 0, filter_detail: { filter_reason: 'base_charge_limit_source' } } })
+
+    await expect(fetchDouyinWork(api(), awemeId, { preferMobile: true, appFallback: true })).rejects.toMatchObject({
+      amagiCode: 'SOURCE_RESTRICTED',
+      kind: 'forbidden'
+    })
+    expect(platformRequests()).toHaveLength(2)
+    noSigner()
+  })
+
   it('桌面 Web 缺少播放地址时保留移动 Web 的可播主地址', async () => {
     runtime.douyinResponse = (url) => ({
       data: {
@@ -388,7 +413,10 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
   })
 
   it.each([403, 429, 500])('HTTP %i 不换 App 接口重试', async (status) => {
-    runtime.douyinResponse = () => ({ status, data: {} })
+    runtime.douyinResponse = () => ({
+      status,
+      data: status === 403 ? { filter_detail: { filter_reason: 'filtered' } } : {}
+    })
 
     await expect(fetchDouyinWork(api(), awemeId, { preferMobile: true, appFallback: true })).rejects.toMatchObject({ httpStatus: status })
     expect(platformRequests()).toHaveLength(1)

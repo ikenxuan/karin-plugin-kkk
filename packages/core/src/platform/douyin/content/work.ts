@@ -14,6 +14,17 @@ export interface DouyinWorkOptions {
   webCookieFallback?: boolean
 }
 
+/** 移动 Web 的内容过滤可能只限制当前请求来源，继续用普通 Web 确认作品状态。 */
+const canConfirmMobileFilteredWork = (error: unknown): boolean => {
+  if (!error || typeof error !== 'object') return false
+  const failure = error as { amagiCode?: string; httpStatus?: number; kind?: string }
+  return (
+    failure.kind === 'forbidden' &&
+    ['PRIVATE', 'SOURCE_RESTRICTED', 'CONTENT_FILTERED'].includes(failure.amagiCode ?? '') &&
+    failure.httpStatus === 200
+  )
+}
+
 const workResult = (result: AmagiSuccess<unknown>, awemeId: string): WorkResult => {
   const raw = result.data as { aweme_detail?: { aweme_id?: string } | null }
   if (!raw.aweme_detail || raw.aweme_detail.aweme_id !== awemeId) throw unavailableDouyinWork()
@@ -151,7 +162,7 @@ export const fetchDouyinWork = async (api: WorkApi, awemeId: string, options: Do
     try {
       mobile = workResult(await api.web.work({ aweme_id: awemeId, request_mode: 'web-mobile' }), awemeId)
     } catch (error) {
-      if (!canFallbackDouyinApi(error)) throw error
+      if (!canFallbackDouyinApi(error) && !canConfirmMobileFilteredWork(error)) throw error
       failure = error
     }
   }
