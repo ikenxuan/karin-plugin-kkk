@@ -15,6 +15,7 @@ import karin, {
 import axios from 'node-karin/axios'
 
 import { Render, Root } from '@/module'
+import { getReachableMasterBots } from '@/module/utils/common/bot'
 import { Config } from '@/module/utils/config/Config'
 import { wrapWithErrorHandler } from '@/module/utils/ErrorHandler'
 import { getChangelogImage } from '@/module/utils/release/changelog'
@@ -22,11 +23,12 @@ import { parseReleaseChannel, RELEASE_CHANNEL_LABEL } from '@/module/utils/relea
 import { isSemverGreater } from '@/module/utils/release/semver'
 import { isUpdateVersionNewer } from '@/module/utils/release/updateVersion'
 import { getBuildMetadata } from '@/module/utils/runtime/build-metadata'
+import { logger } from '@/module/utils/runtime/logger'
 
 /** 更新提醒的订阅渠道（与面板 UpdateNotifyChannels 可选项一致） */
 const UPDATE_CHANNELS = ['stable', 'beta', 'rc'] as const
 
-/** 各渠道更新提醒锁：记录该渠道上次已推送的版本，检测到新版本推送一次后上锁 */
+/** 各渠道更新提醒锁：记录该渠道上次待推送的版本 */
 const updateLockKey = (channel: string) => `kkk:update:lock:${channel}`
 /** 推送文本用的渠道中文名（UpdateNotifyChannels 的取值 → 展示标签） */
 const UPDATE_CHANNEL_LABELS: Record<string, string> = { stable: '正式版', beta: '测试版', rc: '预览版' }
@@ -34,11 +36,30 @@ const UPDATE_CHANNEL_LABELS: Record<string, string> = { stable: '正式版', bet
 const UPDATE_MSGID_KEY = 'kkk:update:msgid'
 /** 推送图对应的安装目标版本（引用回复推送图「更新」时安装它） */
 const UPDATE_PUSHED_KEY = 'kkk:update:pushed'
+/** 已成功收到更新提醒的目标，按渠道和版本保存，避免部分主人漏发或重复发送 */
+const UPDATE_DELIVERED_KEY = 'kkk:update:delivered'
+type UpdateDeliveryState = Record<string, string[]>
+
+const updateDeliveryKey = (channel: string, version: string) => `${channel}:${version}`
+const updateTargetKey = (master: string, botId: string) => `${botId}:${master}`
+
+const readUpdateDeliveryState = async (): Promise<UpdateDeliveryState> => {
+  const value = await db.get(UPDATE_DELIVERED_KEY).catch(() => undefined)
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+
+  const state: UpdateDeliveryState = {}
+  for (const [key, targets] of Object.entries(value)) {
+    if (Array.isArray(targets)) {
+      state[key] = targets.filter((target): target is string => typeof target === 'string')
+    }
+  }
+  return state
+}
 
 /**
  * 定时更新检测处理器
- * 逐渠道检查远程 dist-tag 版本：检测到该渠道有新版本就推送一次然后上锁，
- * 各渠道锁相互独立、互不挤占；金丝雀安装按构建时间线判定新版本。
+ * 逐渠道检查远程 dist-tag 版本：检测到该渠道有新版本就记录待处理版本，
+ * 各渠道锁相互独立，主人级别的送达状态单独记录；金丝雀安装按构建时间线判定新版本。
  *
  * @returns 是否继续后续任务
  */
@@ -47,8 +68,8 @@ const Handler = async () => {
   //   return true
   // }
 
-  // 订阅渠道（config 默认 ['stable']）：每个渠道独立检测、独立上锁，
-  // 检测到该渠道有新版本就推送一次然后上锁，互不挤占；stable 即 latest tag
+  // 订阅渠道（config 默认 ['stable']）：每个渠道独立检测、独立记录待处理版本，
+  // 主人级别的送达状态互不挤占；stable 即 latest tag
   const channels = Config.app.UpdateNotifyChannels?.length ? Config.app.UpdateNotifyChannels : ['stable']
   const tagOf = (c: string) => (c === 'stable' ? 'latest' : c)
 
@@ -88,20 +109,64 @@ const Handler = async () => {
       releaseNodes: canaryInfo?.nodes
     })
 
-  // 逐渠道判定并上锁：该渠道有新版本且未曾推送过 → 记为待推送并写入该渠道的锁
-  // （锁在发送前写入，渲染/发送失败也不会反复重推同一版本）
-  const versionChannels = new Map<string, string[]>()
-  for (const channel of channels) {
+  const candidateChannels = channels.filter((channel) => {
     const version = tagVersions.get(tagOf(channel)) ?? null
-    if (!version || !isNewVersion(version)) continue
+    return version !== null && isNewVersion(version)
+  })
+  if (candidateChannels.length === 0) return true
+
+  const masters = config.master().filter((id) => id !== 'console')
+  if (masters.length === 0) return true
+
+  const botItems = karin.getAllBotList().filter((b) => b.bot.account.name !== 'console')
+  if (botItems.length === 0) return true
+
+  // QQBot 没有好友列表，getReachableMasterBots 会直接使用主人配置中的 OpenID。
+  const masterToBot = new Map<string, (typeof botItems)[number]['bot']>(
+    (await getReachableMasterBots(masters)).map(({ master, bot }) => [master, bot])
+  )
+  if (masterToBot.size === 0) return true
+
+  const targetBindings = Array.from(masterToBot.entries()).map(([master, bot]) => ({
+    key: updateTargetKey(master, bot.account.selfId),
+    isQqBot: bot.adapter.protocol === 'qqbot'
+  }))
+  const targetKeys = new Set(targetBindings.map(({ key }) => key))
+  const qqBotTargetKeys = new Set(targetBindings.filter(({ isQqBot }) => isQqBot).map(({ key }) => key))
+  const deliveryState = await readUpdateDeliveryState()
+  const previousMessageId = await db.get(UPDATE_MSGID_KEY).catch(() => undefined)
+  const previousPushedVersion = await db.get(UPDATE_PUSHED_KEY).catch(() => undefined)
+
+  // 逐渠道判定并上锁。锁只负责声明待处理版本，实际送达状态按主人和 Bot 记录。
+  // 这样旧版本留下的锁也能在 QQBot 目标匹配修复后补发给未收到的主人。
+  const versionChannels = new Map<string, string[]>()
+  let deliveryStateChanged = false
+  for (const channel of candidateChannels) {
+    const version = tagVersions.get(tagOf(channel)) ?? null
+    if (!version) continue
     try {
       const locked = await db.get(updateLockKey(channel))
-      if (typeof locked === 'string' && locked === version) continue
+      const deliveryKey = updateDeliveryKey(channel, version)
+      const savedTargets = deliveryState[deliveryKey]
+      const hasPreviousSuccessfulDelivery =
+        locked === version && previousPushedVersion === version && typeof previousMessageId === 'string' && previousMessageId.length > 0
+      const deliveredTargets =
+        savedTargets ?? (hasPreviousSuccessfulDelivery ? Array.from(targetKeys).filter((target) => !qqBotTargetKeys.has(target)) : [])
+      if (!savedTargets) {
+        deliveryState[deliveryKey] = deliveredTargets
+        deliveryStateChanged = true
+      }
+      const allTargetsDelivered = Array.from(targetKeys).every((target) => deliveredTargets.includes(target))
+      if (typeof locked === 'string' && locked === version && allTargetsDelivered) continue
       await db.set(updateLockKey(channel), version)
     } catch {}
     versionChannels.set(version, [...(versionChannels.get(version) ?? []), channel])
   }
-  if (versionChannels.size === 0) return true
+  if (versionChannels.size === 0) {
+    if (deliveryStateChanged) await db.set(UPDATE_DELIVERED_KEY, deliveryState).catch(() => {})
+    return true
+  }
+  if (deliveryStateChanged) await db.set(UPDATE_DELIVERED_KEY, deliveryState).catch(() => {})
 
   // 引用回复推送图「更新」时的安装目标：多渠道同时待推送时取 semver 最大者
   const installTarget = [...versionChannels.keys()].sort((a, b) => (isSemverGreater(b, a) ? 1 : -1))[0]
@@ -110,32 +175,6 @@ const Handler = async () => {
   // 归纳了整条版本线 —— 逐渠道各推一张图会把同一批变更重复多遍。只渲染 semver 最大
   // 的待推送版本（其变更日志覆盖其余渠道内容）；各渠道锁已按版本写好，不会被重推
   const rendered = installedIsCanary && versionChannels.size > 1 ? [installTarget] : [...versionChannels.keys()]
-
-  const masters = config.master().filter((id) => id !== 'console')
-  if (masters.length === 0) return true
-
-  const botItems = karin.getAllBotList().filter((b) => b.bot.account.name !== 'console')
-  if (botItems.length === 0) return true
-
-  // 预取好友列表（并发）
-  const friendsMap = new Map<string, Array<{ userId: string }>>()
-  await Promise.all(
-    botItems.map(async (item) => {
-      try {
-        const list = await item.bot.getFriendList()
-        friendsMap.set(item.bot.account.selfId, list || [])
-      } catch {}
-    })
-  )
-
-  // 为每个主人选择可用 Bot（好友命中）
-  const masterToBot = new Map<string, (typeof botItems)[number]['bot']>()
-  for (const owner of masters) {
-    const matched = botItems.find((it) => (friendsMap.get(it.bot.account.selfId) || []).some((f) => f.userId === owner))
-    if (matched) {
-      masterToBot.set(owner, matched.bot)
-    }
-  }
 
   // 分组渲染：每个 Bot 渲染一次；多个渠道同时有待推送版本时逐版本拼接
   const botToImage = new Map<string, Array<ReturnType<typeof segment.image> | ReturnType<typeof segment.text>>>()
@@ -162,25 +201,41 @@ const Handler = async () => {
     if (elements.length > 1) botToImage.set(item.bot.account.selfId, elements)
   }
 
-  // 依次私聊所有主人（存在好友命中的才发送）
+  // 依次私聊尚未收到当前提醒的主人
   let storedMsgId: string | undefined
   for (const owner of masters) {
     const bot = masterToBot.get(owner)
     if (!bot) continue
+    const target = updateTargetKey(owner, bot.account.selfId)
+    const needsDelivery = Array.from(versionChannels.entries()).some(([version, channelList]) =>
+      channelList.some((channel) => !(deliveryState[updateDeliveryKey(channel, version)] ?? []).includes(target))
+    )
+    if (!needsDelivery) continue
     const elements = botToImage.get(bot.account.selfId)
     if (!elements) continue
-    const msg = await karin.sendMaster(bot.account.selfId, owner, elements)
-    if (!storedMsgId && msg?.messageId) {
-      storedMsgId = msg.messageId
-    }
-  }
-
-  // 记录首条提醒消息ID用于后续 Hook 的「更新」响应
-  if (storedMsgId) {
     try {
-      await db.set(UPDATE_MSGID_KEY, storedMsgId)
-      await db.set(UPDATE_PUSHED_KEY, installTarget)
-    } catch {}
+      const msg = await karin.sendMaster(bot.account.selfId, owner, elements)
+      if (!msg?.messageId) {
+        logger.error(`发送更新提醒给主人失败 (via ${bot.account.selfId})，适配器未返回消息 ID`)
+        continue
+      }
+      for (const [version, channelList] of versionChannels.entries()) {
+        for (const channel of channelList) {
+          const key = updateDeliveryKey(channel, version)
+          const deliveredTargets = new Set(deliveryState[key] ?? [])
+          deliveredTargets.add(target)
+          deliveryState[key] = [...deliveredTargets]
+        }
+      }
+      await db.set(UPDATE_DELIVERED_KEY, deliveryState).catch(() => {})
+      await db.set(UPDATE_PUSHED_KEY, installTarget).catch(() => {})
+      if (!storedMsgId) {
+        storedMsgId = msg.messageId
+        await db.set(UPDATE_MSGID_KEY, storedMsgId).catch(() => {})
+      }
+    } catch (error) {
+      logger.error('发送更新提醒给主人失败 (via ' + bot.account.selfId + '): ' + error)
+    }
   }
   return true
 }
@@ -205,6 +260,7 @@ const handleUpdateHook = wrapWithErrorHandler(
           try {
             await db.del(UPDATE_MSGID_KEY)
             await db.del(UPDATE_PUSHED_KEY)
+            await db.del(UPDATE_DELIVERED_KEY)
             for (const ch of UPDATE_CHANNELS) {
               await db.del(updateLockKey(ch))
             }
@@ -288,6 +344,7 @@ const installAndRestart = async (e: Message, version: string) => {
     try {
       await db.del(UPDATE_MSGID_KEY)
       await db.del(UPDATE_PUSHED_KEY)
+      await db.del(UPDATE_DELIVERED_KEY)
       for (const ch of UPDATE_CHANNELS) {
         await db.del(updateLockKey(ch))
       }
@@ -501,6 +558,7 @@ export const kkkUpdateTest =
     async (_e: Message, next) => {
       await db.del(UPDATE_MSGID_KEY)
       await db.del(UPDATE_PUSHED_KEY)
+      await db.del(UPDATE_DELIVERED_KEY)
       for (const ch of UPDATE_CHANNELS) {
         await db.del(updateLockKey(ch))
       }

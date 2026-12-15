@@ -8,6 +8,8 @@ import { statBotId } from './Base'
 
 type FriendItem = { userId?: string }
 
+const isQqBotOpenId = (value: string): boolean => /^(?:[a-f\d]{32}|[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})$/i.test(value)
+
 /**
  * 获取候选机器人
  * @returns
@@ -40,9 +42,10 @@ export const getReachableMasterBots = async (masters: string[] = config.master()
   const bots = getCandidateBots()
   if (bots.length === 0) return []
 
+  const regularBots = bots.filter((bot) => bot.adapter.protocol !== 'qqbot')
   const friendsMap = new Map<string, FriendItem[]>()
   await Promise.all(
-    bots.map(async (bot) => {
+    regularBots.map(async (bot) => {
       try {
         const list = await bot.getFriendList()
         friendsMap.set(bot.account.selfId, Array.isArray(list) ? (list as FriendItem[]) : [])
@@ -54,9 +57,12 @@ export const getReachableMasterBots = async (masters: string[] = config.master()
 
   const result: Array<{ master: string; bot: AdapterType }> = []
   for (const master of owners) {
-    const matchedBot = bots.find((bot) => {
+    const matchedRegularBot = regularBots.find((bot) => {
       return (friendsMap.get(bot.account.selfId) || []).some((friend) => friend.userId === master)
     })
+    // QQ 官方 Bot 没有好友列表，主人配置中的 OpenID 可直接作为 C2C 目标。
+    // QQBot 只接受 32 位十六进制或 UUID 形式的 OpenID，主人配置中的 QQ 号不能用作私聊目标。
+    const matchedBot = matchedRegularBot ?? bots.find((bot) => bot.adapter.protocol === 'qqbot' && isQqBotOpenId(master))
 
     if (matchedBot) {
       result.push({ master, bot: matchedBot })
