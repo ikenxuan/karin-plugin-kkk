@@ -1,10 +1,10 @@
 {
   "version": "2.45.3",
-  "buildTime": "2026-12-15T10:03:00.130Z",
-  "buildTimestamp": 1797328980131,
+  "buildTime": "2026-12-15T14:18:43.974Z",
+  "buildTimestamp": 1797344323974,
   "name": "karin-plugin-kkk",
   "description": "Karin 的「抖音」「B 站」视频解析/动态推送插件",
   "homepage": "https://github.com/ikenxuan/karin-plugin-kkk",
-  "commitHash": "9071711f696b11ff1e1b7493e58851f1417ad247",
-  "shortCommitHash": "9071711f"
+  "commitHash": "65c8589957dff6338b01cb1e3465124d270a2535",
+  "shortCommitHash": "65c85899"
 }
