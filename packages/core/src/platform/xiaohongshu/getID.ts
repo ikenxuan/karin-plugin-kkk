@@ -11,7 +11,7 @@ export interface XiaohongshuIdData {
  * 小红书分享链接的合法主域。
  * 展开短链前先校验输入域名，避免把消息里伪装成小红书链接的任意 URL 交给请求器（SSRF）。
  */
-const XIAOHONGSHU_HOST_SUFFIXES = ['xiaohongshu.com', 'xhslink.com', 'xhslink.cn']
+const XIAOHONGSHU_HOST_SUFFIXES = ['xiaohongshu.com', 'rednote.com', 'xhslink.com', 'xhslink.cn']
 
 const isXiaohongshuUrl = (url: string): boolean => {
   try {
@@ -105,8 +105,8 @@ export const getXiaohongshuID = async (url: string, log = true): Promise<Xiaohon
   let result: XiaohongshuIdData = { type: 'unknown' }
 
   switch (true) {
-    case /xiaohongshu\.com\/discovery\/item\/([0-9a-zA-Z]+)/.test(effectiveLink): {
-      const m = /xiaohongshu\.com\/discovery\/item\/([0-9a-zA-Z]+)/.exec(effectiveLink)
+    case /(?:xiaohongshu|rednote)\.com\/discovery\/item\/([0-9a-zA-Z]+)/.test(effectiveLink): {
+      const m = /(?:xiaohongshu|rednote)\.com\/discovery\/item\/([0-9a-zA-Z]+)/.exec(effectiveLink)
       result = {
         type: 'note',
         note_id: m ? m[1] : undefined,
@@ -115,8 +115,8 @@ export const getXiaohongshuID = async (url: string, log = true): Promise<Xiaohon
       break
     }
 
-    case /xiaohongshu\.com\/explore\/([0-9a-zA-Z]+)/.test(effectiveLink): {
-      const m = /xiaohongshu\.com\/explore\/([0-9a-zA-Z]+)/.exec(effectiveLink)
+    case /(?:xiaohongshu|rednote)\.com\/explore\/([0-9a-zA-Z]+)/.test(effectiveLink): {
+      const m = /(?:xiaohongshu|rednote)\.com\/explore\/([0-9a-zA-Z]+)/.exec(effectiveLink)
       result = {
         type: 'note',
         note_id: m ? m[1] : undefined,

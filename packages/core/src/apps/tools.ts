@@ -33,7 +33,7 @@ const reg = {
   douyin: /(https?:\/\/)?(www|v|jx|m|jingxuan)\.(douyin|iesdouyin)\.com/i,
   bilibili: /(bilibili\.com|b23\.tv|t\.bilibili\.com|bili2233\.cn|\bBV[1-9a-zA-Z]{10}\b|\bav\d+\b)/i,
   kuaishou: /(快手.*快手|v\.kuaishou\.com|kuaishou\.com)/,
-  xiaohongshu: /(xiaohongshu\.com|xhslink\.(?:com|cn))/
+  xiaohongshu: /(xiaohongshu\.com|rednote\.com|xhslink\.(?:com|cn))/
 }
 
 // 管理类命令本身内嵌平台链接（如 #kkk推送全局忽略{url}），需放行给对应命令处理，
