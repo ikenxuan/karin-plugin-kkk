@@ -2,6 +2,19 @@
 
 # Changelog
 
+## [2.46.0-rc.1](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0-rc.0...v2.46.0-rc.1) (2026-12-17)
+
+
+### 🐛 错误修复
+
+* handle Douyin filtered work responses ([0784e98](https://github.com/ikenxuan/karin-plugin-kkk/commit/0784e984779c971cb99f6bf9f33644f6938349b4))
+* 修复 QQBot 主人更新提醒推送 ([65c8589](https://github.com/ikenxuan/karin-plugin-kkk/commit/65c8589957dff6338b01cb1e3465124d270a2535))
+
+
+### 🧰 其他更新
+
+* update dependencies ([aed1a96](https://github.com/ikenxuan/karin-plugin-kkk/commit/aed1a96ab1d7458ef1ba787756c507847fa11c75))
+
 ## [2.46.0-rc.0](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0-beta.6...v2.46.0-rc.0) (2026-12-15)
 
 
