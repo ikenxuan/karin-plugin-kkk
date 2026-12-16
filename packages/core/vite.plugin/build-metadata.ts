@@ -14,15 +14,25 @@ const getGitCommitInfo = () => {
     const gitRoot = execSync('git rev-parse --show-toplevel').toString().trim()
     const commitHash = execSync('git rev-parse HEAD', { cwd: gitRoot }).toString().trim()
     const shortCommitHash = execSync('git rev-parse --short HEAD', { cwd: gitRoot }).toString().trim()
+    const ancestorHashes = execSync('git rev-list HEAD', { cwd: gitRoot, maxBuffer: 8 * 1024 * 1024 })
+      .toString()
+      .trim()
+      .split(/\r?\n/)
+      .filter(Boolean)
+    const historyComplete = execSync('git rev-parse --is-shallow-repository', { cwd: gitRoot }).toString().trim() === 'false'
     return {
       commitHash,
-      shortCommitHash
+      shortCommitHash,
+      ancestorHashes,
+      historyComplete
     }
   } catch (error) {
     console.warn('⚠️ 无法获取 Git commit 信息:', error)
     return {
       commitHash: 'unknown',
-      shortCommitHash: 'unknown'
+      shortCommitHash: 'unknown',
+      ancestorHashes: [],
+      historyComplete: false
     }
   }
 }
@@ -49,7 +59,9 @@ export const generateBuildMetadataPlugin = (rootDir: string): Plugin => {
         description: pkg.description,
         homepage: pkg.homepage,
         commitHash: gitInfo.commitHash,
-        shortCommitHash: gitInfo.shortCommitHash
+        shortCommitHash: gitInfo.shortCommitHash,
+        ancestorHashes: gitInfo.ancestorHashes,
+        historyComplete: gitInfo.historyComplete
       }
 
       const metadataPath = resolve(rootDir, 'lib/build-metadata.json')

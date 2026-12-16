@@ -1,60 +1,139 @@
 import { describe, expect, it } from 'vitest'
 
-import { isUpdateVersionNewer } from '@/module/utils/release/updateVersion'
+import { getUpdateVersionStatus } from '@/module/utils/release/updateVersion'
 
-describe('isUpdateVersionNewer', () => {
-  it('treats a later beta release as an update to an earlier canary build', () => {
-    const installedBuildTimestamp = Date.parse('2026-11-30T20:49:58.459Z')
-    const releaseNodes = [{ time: Date.parse('2026-11-30T20:55:23.902Z'), message: 'chore: release v2.46.0-beta.3' }]
+const installedCommit = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+const rcCommit = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+const prCommit = 'cccccccccccccccccccccccccccccccccccccccc'
 
+describe('getUpdateVersionStatus', () => {
+  it('keeps SemVer comparison for non-canary installs', () => {
     expect(
-      isUpdateVersionNewer({
-        installedVersion: '2.46.0-canary.1676.a873283',
-        remoteVersion: '2.46.0-beta.3',
-        installedBuildTimestamp,
-        releaseNodes
-      })
-    ).toBe(true)
-  })
-
-  it('treats a matching release older than the installed canary build as a downgrade', () => {
-    const installedBuildTimestamp = Date.parse('2026-11-30T20:55:23.902Z')
-    const releaseNodes = [{ time: Date.parse('2026-11-30T20:49:58.459Z'), message: 'chore: release v2.46.0' }]
-
-    expect(
-      isUpdateVersionNewer({
-        installedVersion: '2.46.0-canary.1676.a873283',
-        remoteVersion: '2.46.0',
-        installedBuildTimestamp,
-        releaseNodes
-      })
-    ).toBe(false)
-  })
-
-  it('preserves SemVer comparison for non-canary installs and canary installs without build metadata', () => {
-    expect(
-      isUpdateVersionNewer({
+      getUpdateVersionStatus({
         installedVersion: '2.46.0-beta.2',
         remoteVersion: '2.46.0-beta.3'
       })
-    ).toBe(true)
+    ).toBe('update')
 
     expect(
-      isUpdateVersionNewer({
-        installedVersion: '2.46.0-canary.1676.a873283',
-        remoteVersion: '2.46.0'
+      getUpdateVersionStatus({
+        installedVersion: '2.46.0-beta.3',
+        remoteVersion: '2.46.0-beta.2'
       })
-    ).toBe(true)
+    ).toBe('current')
   })
 
-  it('falls back to SemVer when the matching canary release node is unavailable', () => {
+  it('does not offer an older rc release to a canary whose history contains it', () => {
     expect(
-      isUpdateVersionNewer({
-        installedVersion: '2.46.0-canary.1676.a873283',
-        remoteVersion: '2.46.0-beta.3',
-        installedBuildTimestamp: Date.parse('2026-11-30T20:49:58.459Z'),
-        releaseNodes: []
+      getUpdateVersionStatus({
+        installedVersion: '2.46.0-canary.1234.aaaaaaaa',
+        remoteVersion: '2.46.0-rc.0',
+        installedCommitHash: installedCommit,
+        remoteCommitHash: rcCommit,
+        installedAncestorHashes: [installedCommit, rcCommit],
+        installedHistoryComplete: true
       })
-    ).toBe(false)
+    ).toBe('current')
+  })
+
+  it('offers a remote descendant as an update', () => {
+    expect(
+      getUpdateVersionStatus({
+        installedVersion: '2.46.0-canary.1234.aaaaaaaa',
+        remoteVersion: '2.46.0-rc.1',
+        installedCommitHash: installedCommit,
+        remoteCommitHash: prCommit,
+        remoteAncestorHashes: [prCommit, installedCommit],
+        remoteHistoryComplete: true
+      })
+    ).toBe('update')
+  })
+
+  it('marks unrelated complete histories as diverged', () => {
+    expect(
+      getUpdateVersionStatus({
+        installedVersion: '2.46.0-canary.pr42.ccccccc',
+        remoteVersion: '2.46.0-rc.0',
+        installedCommitHash: prCommit,
+        remoteCommitHash: rcCommit,
+        installedAncestorHashes: [prCommit],
+        remoteAncestorHashes: [rcCommit],
+        installedHistoryComplete: true,
+        remoteHistoryComplete: true
+      })
+    ).toBe('diverged')
+  })
+
+  it('maps GitHub comparison status to update direction', () => {
+    expect(
+      getUpdateVersionStatus({
+        installedVersion: '2.46.0-canary.pr42.aaaaaaaa',
+        remoteVersion: '2.46.0-rc.0',
+        installedCommitHash: installedCommit,
+        remoteCommitHash: rcCommit,
+        commitComparison: 'behind'
+      })
+    ).toBe('update')
+
+    expect(
+      getUpdateVersionStatus({
+        installedVersion: '2.46.0-canary.pr42.aaaaaaaa',
+        remoteVersion: '2.46.0-rc.0',
+        installedCommitHash: installedCommit,
+        remoteCommitHash: rcCommit,
+        commitComparison: 'ahead'
+      })
+    ).toBe('current')
+  })
+
+  it.each([
+    ['identical', 'current'],
+    ['diverged', 'diverged']
+  ] as const)('maps GitHub comparison status %s to %s', (commitComparison, expected) => {
+    expect(
+      getUpdateVersionStatus({
+        installedVersion: '2.46.0-canary.pr42.aaaaaaaa',
+        remoteVersion: '2.46.0-rc.0',
+        installedCommitHash: installedCommit,
+        remoteCommitHash: rcCommit,
+        commitComparison
+      })
+    ).toBe(expected)
+  })
+
+  it('does not infer a relationship from incomplete history', () => {
+    expect(
+      getUpdateVersionStatus({
+        installedVersion: '2.46.0-canary.pr42.ccccccc',
+        remoteVersion: '2.46.0-rc.0',
+        installedCommitHash: prCommit,
+        remoteCommitHash: rcCommit,
+        installedAncestorHashes: [prCommit],
+        remoteAncestorHashes: [rcCommit],
+        installedHistoryComplete: false,
+        remoteHistoryComplete: false
+      })
+    ).toBe('unknown')
+  })
+
+  it('does not infer update order when the commit relationship is unavailable', () => {
+    expect(
+      getUpdateVersionStatus({
+        installedVersion: '2.46.0-canary.pr42.abcdef0',
+        remoteVersion: '2.46.0-rc.0',
+        installedCommitHash: 'unknown',
+        remoteCommitHash: 'unknown'
+      })
+    ).toBe('unknown')
+  })
+
+  it('reads an abbreviated commit suffix from a canary version', () => {
+    expect(
+      getUpdateVersionStatus({
+        installedVersion: '2.46.0-canary.pr42.aaaaaaaa',
+        remoteVersion: '2.46.0-rc.0',
+        remoteCommitHash: installedCommit
+      })
+    ).toBe('current')
   })
 })

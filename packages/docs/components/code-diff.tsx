@@ -2,6 +2,7 @@
 
 import { Spinner } from '@heroui/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { HighlighterCore, ThemedToken } from 'shiki/core'
 
 import { cn } from '@/lib/cn'
@@ -19,7 +20,7 @@ const OVERSCAN = 15
 
 /* ===================== WordDiffSpan ===================== */
 
-const WordDiffSpan = ({ diff, side, children }: { diff: WordDiff; side: 'left' | 'right'; children?: React.ReactNode }) => {
+const WordDiffSpan = ({ diff, side, children }: { diff: WordDiff; side: 'left' | 'right'; children?: ReactNode }) => {
   if (diff.type === 'equal') return <>{children ?? diff.value}</>
 
   if (diff.type === 'remove' && side === 'left') {
@@ -258,7 +259,7 @@ export const CodeDiffViewer = ({ data, isMobile = false, wrap = true }: CodeDiff
     wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'
   )
 
-  const cellBaseStyle: React.CSSProperties = {
+  const cellBaseStyle: CSSProperties = {
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
     verticalAlign: 'top',
     wordBreak: wrap ? 'break-all' : 'normal',
