@@ -18,10 +18,10 @@ import { Render, Root } from '@/module'
 import { getReachableMasterBots } from '@/module/utils/common/bot'
 import { Config } from '@/module/utils/config/Config'
 import { wrapWithErrorHandler } from '@/module/utils/ErrorHandler'
-import { getChangelogImage } from '@/module/utils/release/changelog'
+import { getChangelogImage, getRemoteBuildMetadata } from '@/module/utils/release/changelog'
 import { parseReleaseChannel, RELEASE_CHANNEL_LABEL } from '@/module/utils/release/releaseChannel'
 import { isSemverGreater } from '@/module/utils/release/semver'
-import { isUpdateVersionNewer } from '@/module/utils/release/updateVersion'
+import { getUpdateVersionStatus, type CommitComparisonStatus, type UpdateVersionStatus } from '@/module/utils/release/updateVersion'
 import { getBuildMetadata } from '@/module/utils/runtime/build-metadata'
 import { logger } from '@/module/utils/runtime/logger'
 
@@ -59,7 +59,7 @@ const readUpdateDeliveryState = async (): Promise<UpdateDeliveryState> => {
 /**
  * 定时更新检测处理器
  * 逐渠道检查远程 dist-tag 版本：检测到该渠道有新版本就记录待处理版本，
- * 各渠道锁相互独立，主人级别的送达状态单独记录；金丝雀安装按构建时间线判定新版本。
+ * 各渠道锁相互独立，主人级别的送达状态单独记录；金丝雀安装按提交关系判定新版本。
  *
  * @returns 是否继续后续任务
  */
@@ -73,14 +73,13 @@ const Handler = async () => {
   const channels = Config.app.UpdateNotifyChannels?.length ? Config.app.UpdateNotifyChannels : ['stable']
   const tagOf = (c: string) => (c === 'stable' ? 'latest' : c)
 
-  // 金丝雀用户的时间线比较基准：本机构建时间与构建指纹（build-metadata）
+  // 金丝雀用户的提交比较基准：本机完整 commit SHA（build-metadata）
   const installedIsCanary = parseReleaseChannel(Root.pluginVersion) === 'Canary'
   const build = getBuildMetadata()
-  const installedBuildTime = build?.buildTimestamp
 
   // 逐渠道检测远程版本：非金丝雀用框架 checkPkgUpdate 按渠道 tag 检测（判定有更新
-  // 才记录版本号）；金丝雀因 semver 的 ASCII 序（beta < canary）对跨标识比较无意义，
-  // 仅取版本号、留待时间线判定
+  // 才记录版本号）；金丝雀因 SemVer 不代表跨渠道提交先后，
+  // 仅取版本号，留待提交关系判定
   const tagVersions = new Map<string, string | null>()
   await Promise.all(
     [...new Set(channels.map(tagOf))].map(async (tag) => {
@@ -97,21 +96,28 @@ const Handler = async () => {
     })
   )
 
-  // 金丝雀用户：semver 的 ASCII 序（beta < canary）对跨渠道比较无意义，
-  // 新版本判定与面板同款改按构建时间线——渠道发布节点晚于本机构建时间即为新版本；
-  // 找不到发布节点时回退 semver 比较
+  // 金丝雀用户：跨渠道不按 SemVer 或构建时间排序，而比较已发布版本与本机提交的祖先关系。
   const canaryInfo = installedIsCanary ? await fetchCanaryInfo() : null
-  const isNewVersion = (version: string): boolean =>
-    isUpdateVersionNewer({
-      installedVersion: Root.pluginVersion,
-      remoteVersion: version,
-      installedBuildTimestamp: installedBuildTime,
-      releaseNodes: canaryInfo?.nodes
+  const versionStatuses = new Map<string, UpdateVersionStatus>()
+  await Promise.all(
+    [...new Set([...tagVersions.values()].filter((version): version is string => Boolean(version)))].map(async (version) => {
+      versionStatuses.set(
+        version,
+        await resolveUpdateVersionStatus({
+          installedVersion: Root.pluginVersion,
+          remoteVersion: version,
+          installedCommitHash: build?.commitHash,
+          installedAncestorHashes: build?.ancestorHashes,
+          installedHistoryComplete: build?.historyComplete,
+          releaseNodes: canaryInfo?.nodes
+        })
+      )
     })
+  )
 
   const candidateChannels = channels.filter((channel) => {
     const version = tagVersions.get(tagOf(channel)) ?? null
-    return version !== null && isNewVersion(version)
+    return version !== null && versionStatuses.get(version) === 'update'
   })
   if (candidateChannels.length === 0) return true
 
@@ -359,12 +365,12 @@ const PKG_PR_NEW_REPO = 'ikenxuan/karin-plugin-kkk'
 /** 拉取 pkg.pr.new 上 main 分支的最新金丝雀构建（失败返回 null，由调用方降级展示） */
 interface CanaryNode {
   sha: string
-  time: number
   message: string
 }
 
 interface CanaryInfo {
   channel: UpdateChannelInfo
+  mainCommitHash: string
   nodes: CanaryNode[]
 }
 
@@ -376,6 +382,7 @@ const fetchCanaryInfo = async (): Promise<CanaryInfo | null> => {
     const nodes = res.data?.target?.history?.nodes as
       | Array<{
           branch?: string | null
+          oid?: string
           abbreviatedOid?: string
           authoredDate?: string
           message?: string
@@ -385,8 +392,7 @@ const fetchCanaryInfo = async (): Promise<CanaryInfo | null> => {
     if (!Array.isArray(nodes)) return null
 
     const history: CanaryNode[] = nodes.map((n) => ({
-      sha: (n.abbreviatedOid ?? '').slice(0, 7),
-      time: n.authoredDate ? new Date(n.authoredDate).getTime() : 0,
+      sha: n.oid ?? n.abbreviatedOid ?? '',
       message: n.message ?? ''
     }))
 
@@ -405,11 +411,88 @@ const fetchCanaryInfo = async (): Promise<CanaryInfo | null> => {
         installCommand: `pnpm add ${pkg.installUrl} -w`,
         publishedAt: mainNode.authoredDate
       },
+      mainCommitHash: mainNode.oid ?? mainNode.abbreviatedOid,
       nodes: history
     }
   } catch {
     return null
   }
+}
+
+const commitComparisonCache = new Map<string, { status?: CommitComparisonStatus; expiresAt: number }>()
+const isCommitHash = (hash?: string): hash is string => Boolean(hash && /^[a-f\d]{7,40}$/i.test(hash))
+
+const compareCommits = async (baseCommit: string, headCommit: string): Promise<CommitComparisonStatus | undefined> => {
+  if (!/^[a-f\d]{40}$/i.test(baseCommit) || !/^[a-f\d]{40}$/i.test(headCommit)) return undefined
+
+  const cacheKey = `${baseCommit.toLowerCase()}...${headCommit.toLowerCase()}`
+  const cached = commitComparisonCache.get(cacheKey)
+  if (cached && cached.expiresAt > Date.now()) return cached.status
+
+  try {
+    const [owner, repo] = PKG_PR_NEW_REPO.split('/')
+    const url = `https://api.github.com/repos/${owner}/${repo}/compare/${baseCommit}...${headCommit}`
+    const res = await axios.get(url, {
+      timeout: 10000,
+      headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': Root.pluginName }
+    })
+    const status = res.data?.status as CommitComparisonStatus | undefined
+    if (status !== 'ahead' && status !== 'behind' && status !== 'identical' && status !== 'diverged') {
+      commitComparisonCache.set(cacheKey, { expiresAt: Date.now() + 5 * 60 * 1000 })
+      return undefined
+    }
+
+    commitComparisonCache.set(cacheKey, { status, expiresAt: Date.now() + 60 * 60 * 1000 })
+    return status
+  } catch {
+    commitComparisonCache.set(cacheKey, { expiresAt: Date.now() + 5 * 60 * 1000 })
+    return undefined
+  }
+}
+
+const resolveUpdateVersionStatus = async ({
+  installedVersion,
+  remoteVersion,
+  installedCommitHash,
+  installedAncestorHashes,
+  installedHistoryComplete,
+  remoteCommitHash,
+  releaseNodes
+}: {
+  installedVersion: string
+  remoteVersion: string
+  installedCommitHash?: string
+  installedAncestorHashes?: readonly string[]
+  installedHistoryComplete?: boolean
+  remoteCommitHash?: string
+  releaseNodes?: readonly CanaryNode[]
+}): Promise<UpdateVersionStatus> => {
+  const comparison = { installedVersion, remoteVersion, installedCommitHash, installedAncestorHashes, installedHistoryComplete }
+  const historyStatus = getUpdateVersionStatus({ ...comparison, remoteCommitHash })
+  if (historyStatus !== 'unknown' || parseReleaseChannel(installedVersion) !== 'Canary') return historyStatus
+
+  const remoteMetadata = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(remoteVersion) ? await getRemoteBuildMetadata(remoteVersion) : null
+  const versionPattern = new RegExp(`(?:^|[^0-9A-Za-z.+-])v?${remoteVersion.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[^0-9A-Za-z.+-])`)
+  const releaseCommitHash = releaseNodes?.find((node) => versionPattern.test(node.message))?.sha
+  const resolvedRemoteCommitHash = isCommitHash(remoteCommitHash)
+    ? remoteCommitHash
+    : isCommitHash(remoteMetadata?.commitHash)
+      ? remoteMetadata.commitHash
+      : isCommitHash(releaseCommitHash)
+        ? releaseCommitHash
+        : undefined
+  const remoteHistory = {
+    remoteCommitHash: resolvedRemoteCommitHash,
+    remoteAncestorHashes: remoteMetadata?.ancestorHashes,
+    remoteHistoryComplete: remoteMetadata?.historyComplete
+  }
+  const metadataStatus = getUpdateVersionStatus({ ...comparison, ...remoteHistory })
+  if (metadataStatus !== 'unknown') return metadataStatus
+
+  if (!installedCommitHash || !resolvedRemoteCommitHash) return 'unknown'
+  // Compare 的 base 是目标版本，head 是本机版本；behind 表示本机提交落后于目标。
+  const commitComparison = await compareCommits(resolvedRemoteCommitHash, installedCommitHash)
+  return getUpdateVersionStatus({ ...comparison, ...remoteHistory, commitComparison })
 }
 
 /** 渲染 #kkk更新 用法面板（含各渠道可用版本） */
@@ -423,45 +506,68 @@ const getUpdateHelpImage = async (e: Message) => {
     } catch {}
   }
 
-  // 金丝雀：pkg.pr.new 发布历史（含各 main 构建的 sha 与时间），失败降级为 error 行
+  // 金丝雀：pkg.pr.new 发布历史（含 main 构建的提交），失败降级为 error 行
   const canaryInfo = await fetchCanaryInfo()
 
-  // 金丝雀用户的时间线比较基准：本机构建时间与构建指纹（build-metadata）
+  // 金丝雀用户的提交关系比较基准：本机构建完整 commit SHA
   const build = getBuildMetadata()
-  const installedBuildTime = build?.buildTimestamp
 
   // 渠道按稳定度排序：rc 最接近正式版，排在 beta 之前
-  const channels: UpdateHelpData['channels'] = [
-    { label: '正式版', tag: 'latest', command: '#kkk更新' },
-    { label: '预览版', tag: 'rc', command: '#kkk更新rc' },
-    { label: '测试版', tag: 'beta', command: '#kkk更新beta' }
-  ].map((def) => {
-    if (!status) return { ...def, status: 'error' as const }
-    const version = distTags[def.tag]
-    if (!version) return { ...def, status: 'missing' as const }
+  const channels: UpdateHelpData['channels'] = await Promise.all(
+    [
+      { label: '正式版', tag: 'latest', command: '#kkk更新' },
+      { label: '预览版', tag: 'rc', command: '#kkk更新rc' },
+      { label: '测试版', tag: 'beta', command: '#kkk更新beta' }
+    ].map(async (def) => {
+      if (!status) return { ...def, status: 'error' as const }
+      const version = distTags[def.tag]
+      if (!version) return { ...def, status: 'missing' as const }
 
-    return {
-      ...def,
-      status: 'ok' as const,
-      version,
-      hasUpdate: isUpdateVersionNewer({
+      const updateState = await resolveUpdateVersionStatus({
         installedVersion: Root.pluginVersion,
         remoteVersion: version,
-        installedBuildTimestamp: installedBuildTime,
+        installedCommitHash: build?.commitHash,
+        installedAncestorHashes: build?.ancestorHashes,
+        installedHistoryComplete: build?.historyComplete,
         releaseNodes: canaryInfo?.nodes
       })
-    }
-  })
 
-  // 金丝雀行：最新 main 构建；canary 用户比对本机构建指纹判定有无新构建
+      return {
+        ...def,
+        status: 'ok' as const,
+        version,
+        updateState,
+        hasUpdate: updateState === 'update'
+      }
+    })
+  )
+
+  // 金丝雀行：最新 main 构建；金丝雀安装按提交关系判断是否有更新或分叉
   const canaryChannel = canaryInfo?.channel ?? { label: '金丝雀', tag: 'pkg.pr.new · main', status: 'error' as const }
   // 指纹比较归一化到 7 位：git rev-parse --short 在歧义时会扩展到 8 位，
   // 而 pkg.pr.new API 固定 7 位——不归一会出现同构建误判「有新构建」
-  const installedSha = (build?.shortCommitHash ?? '').slice(0, 7)
-  // 指纹比对不限于金丝雀安装：tag 构建同样携带 build-metadata（如 beta.6 构建于
-  // bd1cf9b，与 main 最新构建同源提交）→ 置灰；本机无构建指纹时保持信息展示
+  const installedShortCommitHash = build?.shortCommitHash ?? ''
+  const installedSha = /^[a-f\d]{7,40}$/i.test(installedShortCommitHash) ? installedShortCommitHash.slice(0, 7) : ''
+  // 金丝雀安装以完整提交 SHA 比较；其他渠道继续用构建指纹确认是否和 main 同构建
   if (canaryChannel.status === 'canary' && installedSha) {
-    canaryChannel.hasUpdate = installedSha !== canaryChannel.version
+    if (parseReleaseChannel(Root.pluginVersion) === 'Canary') {
+      const latestMainCommit = canaryInfo?.mainCommitHash
+      const updateState = latestMainCommit
+        ? await resolveUpdateVersionStatus({
+            installedVersion: Root.pluginVersion,
+            remoteVersion: canaryChannel.version ?? '',
+            installedCommitHash: build?.commitHash,
+            installedAncestorHashes: build?.ancestorHashes,
+            installedHistoryComplete: build?.historyComplete,
+            remoteCommitHash: latestMainCommit,
+            releaseNodes: canaryInfo?.nodes
+          })
+        : 'unknown'
+      canaryChannel.updateState = updateState
+      canaryChannel.hasUpdate = updateState === 'update'
+    } else {
+      canaryChannel.hasUpdate = installedSha !== canaryChannel.version
+    }
   }
   channels.push(canaryChannel)
 
@@ -502,28 +608,33 @@ const handleKkkUpdate = wrapWithErrorHandler(
 
     const build = getBuildMetadata()
     const installedIsCanary = parseReleaseChannel(local) === 'Canary'
-    const canaryInfo = installedIsCanary && build?.buildTimestamp !== undefined ? await fetchCanaryInfo() : null
-    const isNewVersion = isUpdateVersionNewer({
+    const canaryInfo = installedIsCanary ? await fetchCanaryInfo() : null
+    const updateStatus = await resolveUpdateVersionStatus({
       installedVersion: local,
       remoteVersion: remote,
-      installedBuildTimestamp: build?.buildTimestamp,
+      installedCommitHash: build?.commitHash,
+      installedAncestorHashes: build?.ancestorHashes,
+      installedHistoryComplete: build?.historyComplete,
       releaseNodes: canaryInfo?.nodes
     })
 
-    if (!isNewVersion) {
-      // 降级更新：单线程 main 模型下旧版本会覆盖新代码，必须二次确认
+    if (updateStatus !== 'update') {
+      const reason =
+        updateStatus === 'diverged'
+          ? '目标版本与当前金丝雀构建来自不同提交分支，切换后当前分支独有的改动可能丢失。'
+          : updateStatus === 'unknown'
+            ? '无法确认目标版本与当前构建的提交关系，切换后当前构建独有的改动可能丢失。'
+            : installedIsCanary
+              ? '目标版本已包含在当前金丝雀构建的提交历史中，继续安装会回退到较早的版本。'
+              : '目标版本低于当前安装版本，继续安装会回退到较早的版本。'
       e.reply(
-        [
-          `⚠️ 检测到降级更新：当前 ${local} → 目标 ${remote}`,
-          '降级可能带来配置或数据兼容问题，请确认你知道自己在做什么。',
-          '回复「确认」继续更新，回复其他内容放弃（2 分钟内有效）。'
-        ].join('\n'),
+        [`⚠️ 需要确认版本切换：当前 ${local} → 目标 ${remote}`, reason, '回复「确认」继续，回复其他内容放弃（2 分钟内有效）。'].join('\n'),
         { reply: true }
       )
       const confirmCtx = await karin.ctx(e, { time: 120, reply: true, throwOnTimeout: false })
       if (!confirmCtx) return
       if (confirmCtx.msg.trim() !== '确认') {
-        e.reply('已放弃降级更新。', { reply: true })
+        e.reply('已放弃版本切换。', { reply: true })
         return
       }
       await installAndRestart(e, remote)

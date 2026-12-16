@@ -13,6 +13,8 @@ export interface BuildMetadata {
   homepage: string
   commitHash: string
   shortCommitHash: string
+  ancestorHashes?: string[]
+  historyComplete?: boolean
 }
 
 let cachedMetadata: BuildMetadata | null = null

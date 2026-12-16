@@ -23,6 +23,8 @@ export interface UpdateChannelInfo {
   status: UpdateChannelStatus
   /** 渠道版本是否高于当前安装版本（仅 status=ok 时有意义） */
   hasUpdate?: boolean
+  /** 金丝雀安装与目标发布版本或 main 构建的提交关系 */
+  updateState?: 'update' | 'current' | 'diverged' | 'unknown'
   /** 金丝雀：安装命令 `pnpm add {pkg.pr.new url} -w`（用户自行复制执行） */
   installCommand?: string
   /** 金丝雀：发布时间（ISO 字符串原样透传，模板侧用 date-fns 格式化） */

@@ -108,17 +108,25 @@ export const UpdateHelp: React.FC<PosterProps<UpdateHelpData>> = React.memo((pro
     if (channel.status === 'missing') return { dot: palette.faint, text: '该渠道暂未发布', active: false }
     if (channel.status === 'error') return { dot: palette.faint, text: '获取失败', active: false }
     if (channel.status === 'canary') {
-      // hasUpdate 由 core 以构建指纹比对（不限金丝雀安装，tag 构建同样携带指纹）：
-      // true=落后 main 最新构建；false=与当前安装同源提交（金丝雀同构建 / beta·stable
-      // 构建自该提交）；undefined=本机无构建指纹无法判定 —— 后两者按设计规范置灰
+      if (channel.updateState === 'update') return { dot: palette.success, text: 'main 有后续构建', active: true }
+      if (channel.updateState === 'diverged') return { dot: palette.warning, text: '与 main 已分叉，可切换', active: true }
+      if (channel.updateState === 'unknown') return { dot: palette.faint, text: '无法确认提交关系', active: false }
+      if (channel.updateState === 'current') return { dot: palette.faint, text: '当前构建已包含 main', active: false }
+      // 非金丝雀安装只显示是否和 main 最新构建同源，本机无指纹时保留普通说明。
       if (channel.hasUpdate) return { dot: palette.success, text: '有新构建可升级', active: true }
       return channel.hasUpdate === false
         ? { dot: palette.faint, text: '与当前构建一致', active: false }
         : { dot: palette.faint, text: 'main 分支构建', active: false }
     }
+    if (data.currentChannel === '金丝雀' && channel.updateState) {
+      if (channel.updateState === 'update') return { dot: palette.success, text: '主线有后续版本', active: true }
+      if (channel.updateState === 'diverged') return { dot: palette.warning, text: '主线已分叉，可切换', active: true }
+      if (channel.updateState === 'unknown') return { dot: palette.faint, text: '无法确认提交关系', active: false }
+      return { dot: palette.faint, text: '当前构建已包含此版本', active: false }
+    }
     const order = semverCompare(channel.version ?? '0.0.0', data.currentVersion)
-    // hasUpdate 由 core 判定（金丝雀用户走构建时间线）——优先于 semver 字母序：
-    // beta.3 发布晚于 canary.1590 构建时，字母序会误判「低于当前版本」
+    // hasUpdate 由 core 判定（金丝雀用户走提交关系）——优先于 SemVer 字母序：
+    // 不同发布渠道的版本标识顺序不能代表提交先后
     if (channel.hasUpdate !== undefined) {
       return channel.hasUpdate
         ? { dot: palette.success, text: '有更新可升级', active: true }
@@ -367,6 +375,9 @@ export const UpdateHelp: React.FC<PosterProps<UpdateHelpData>> = React.memo((pro
 
           <div className="mt-16 flex flex-col gap-2 whitespace-nowrap font-mono text-[22px] font-semibold text-foreground/28">
             <span>金丝雀版本经 pkg.pr.new 分发，不提供渠道订阅与更新推送</span>
+            {data.channels.some((channel) => channel.updateState === 'diverged') && (
+              <span>分叉渠道属于切换版本，当前金丝雀中尚未合并的改动不会保留</span>
+            )}
             <span>指定低于当前安装版本的版本号属于降级，需回复「确认」才会执行</span>
           </div>
         </section>

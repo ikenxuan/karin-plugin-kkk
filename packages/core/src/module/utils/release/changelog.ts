@@ -66,7 +66,9 @@ const resolveCanaryRangeStart = async (buildTimestamp?: number): Promise<string 
  * @param version 远程版本号
  * @returns 构建元数据对象，如果获取失败则返回 null
  */
-const getRemoteBuildMetadata = async (version: string) => {
+export const getRemoteBuildMetadata = async (
+  version: string
+): Promise<{ buildTime?: string; commitHash?: string; ancestorHashes?: string[]; historyComplete?: boolean } | null> => {
   const urls = [
     // 国内镜像（优先）
     `https://jsd.onmicrosoft.cn/npm/${Root.pluginName}@${version}/lib/build-metadata.json`,
@@ -80,7 +82,20 @@ const getRemoteBuildMetadata = async (version: string) => {
   const requests = urls.map((url) =>
     axios.get(url, { timeout: 10000, headers: baseHeaders }).then((res) => {
       if (res.data && typeof res.data === 'object') {
-        return res.data
+        const metadata = res.data as {
+          buildTime?: unknown
+          commitHash?: unknown
+          ancestorHashes?: unknown
+          historyComplete?: unknown
+        }
+        return {
+          buildTime: typeof metadata.buildTime === 'string' ? metadata.buildTime : undefined,
+          commitHash: typeof metadata.commitHash === 'string' ? metadata.commitHash : undefined,
+          ancestorHashes: Array.isArray(metadata.ancestorHashes)
+            ? metadata.ancestorHashes.filter((hash): hash is string => typeof hash === 'string' && /^[a-f\d]{40}$/i.test(hash))
+            : undefined,
+          historyComplete: metadata.historyComplete === true
+        }
       }
       throw new Error('Invalid metadata')
     })
