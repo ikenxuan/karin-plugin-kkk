@@ -78,12 +78,12 @@
     "ts-web": "./src/web.config.ts"
   },
   "dependencies": {
-    "@ikenxuan/qrcode": "1.8.1",
+    "@ikenxuan/qrcode": "1.9.0",
     "@lobehub/webfont-geist-mono": "^1.0.0",
     "@lobehub/webfont-harmony-sans-sc": "^1.0.0",
     "emoji-datasource-apple": "16.0.0"
   },
-  "timestamp": "2026-12-15T20:59:13.020Z",
+  "timestamp": "2026-12-16T02:14:24.093Z",
   "engines": {
     "node": ">=18.0.0"
   }

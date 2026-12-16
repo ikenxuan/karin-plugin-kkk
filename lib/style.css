@@ -1,6 +1,6 @@
-/*! tailwindcss v4.3.3 | MIT License | https://tailwindcss.com */
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
 @layer properties {
-  @supports (((-webkit-hyphens: none)) and (not (margin-trim: inline))) or ((-moz-orient: inline) and (not (color: rgb(from red r g b)))) {
+  @supports (((-webkit-hyphens: none)) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color: rgb(from red r g b)))) {
     *, :before, :after, ::backdrop {
       --tw-translate-x: 0;
       --tw-translate-y: 0;
@@ -2229,7 +2229,7 @@
     transition: opacity .15s var(--ease-smooth);
     background-color: #0000;
     border-width: 0;
-    border-radius: 3.40282e38px;
+    border-radius: 2147483647px;
     outline-style: none;
     justify-content: center;
     align-items: center;
@@ -15792,7 +15792,7 @@
   }
 
   .rounded-full {
-    border-radius: 3.40282e38px;
+    border-radius: 2147483647px;
   }
 
   .rounded-lg {
@@ -15813,8 +15813,8 @@
   }
 
   .rounded-t-full {
-    border-top-left-radius: 3.40282e38px;
-    border-top-right-radius: 3.40282e38px;
+    border-top-left-radius: 2147483647px;
+    border-top-right-radius: 2147483647px;
   }
 
   .rounded-tl-2xl {
@@ -19652,7 +19652,7 @@
 
   .before\:rounded-full:before {
     content: var(--tw-content);
-    border-radius: 3.40282e38px;
+    border-radius: 2147483647px;
   }
 
   .before\:bg-\[\#9754c7\]\/70:before {
