@@ -36,12 +36,53 @@ const UPDATE_CHANNEL_LABELS: Record<string, string> = { stable: '正式版', bet
 const UPDATE_MSGID_KEY = 'kkk:update:msgid'
 /** 推送图对应的安装目标版本（引用回复推送图「更新」时安装它） */
 const UPDATE_PUSHED_KEY = 'kkk:update:pushed'
+/** 当前更新提醒可接受的引用 ID。QQBot 的引用 ID 是 ext_info.ref_idx，不是 messageId */
+const UPDATE_REPLY_IDS_KEY = 'kkk:update:reply-ids'
 /** 已成功收到更新提醒的目标，按渠道和版本保存，避免部分主人漏发或重复发送 */
 const UPDATE_DELIVERED_KEY = 'kkk:update:delivered'
 type UpdateDeliveryState = Record<string, string[]>
+type UpdateReplyState = { version: string; ids: string[] }
 
 const updateDeliveryKey = (channel: string, version: string) => `${channel}:${version}`
 const updateTargetKey = (master: string, botId: string) => `${botId}:${master}`
+
+const readUpdateReplyState = async (): Promise<UpdateReplyState | undefined> => {
+  const value = await db.get(UPDATE_REPLY_IDS_KEY).catch(() => undefined)
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+
+  const state = value as { version?: unknown; ids?: unknown }
+  if (typeof state.version !== 'string' || !Array.isArray(state.ids)) return undefined
+
+  return {
+    version: state.version,
+    ids: state.ids.filter((id): id is string => typeof id === 'string' && id.length > 0)
+  }
+}
+
+const getUpdateNoticeReplyIds = (message: { messageId?: unknown; rawData?: unknown }): string[] => {
+  const ids = new Set<string>()
+  if (typeof message.messageId === 'string' && message.messageId) ids.add(message.messageId)
+
+  const rawItems = Array.isArray(message.rawData) ? message.rawData : [message.rawData]
+  for (const item of rawItems) {
+    if (!item || typeof item !== 'object' || !('ext_info' in item)) continue
+    const extInfo = item.ext_info
+    if (extInfo && typeof extInfo === 'object' && 'ref_idx' in extInfo) {
+      const refIdx = extInfo.ref_idx
+      if (typeof refIdx === 'string' && refIdx) ids.add(refIdx)
+    }
+  }
+
+  return [...ids]
+}
+
+const matchesLegacyUpdateReply = async (e: Message, messageId: unknown): Promise<boolean> => {
+  if (e.replyId === messageId) return true
+  if (typeof messageId !== 'string' || e.bot.adapter.protocol !== 'qqbot') return false
+
+  const repliedMessage = await e.bot.getMsg(e.contact, e.replyId).catch(() => undefined)
+  return repliedMessage?.messageId === messageId
+}
 
 const readUpdateDeliveryState = async (): Promise<UpdateDeliveryState> => {
   const value = await db.get(UPDATE_DELIVERED_KEY).catch(() => undefined)
@@ -181,6 +222,9 @@ const Handler = async () => {
   // 归纳了整条版本线 —— 逐渠道各推一张图会把同一批变更重复多遍。只渲染 semver 最大
   // 的待推送版本（其变更日志覆盖其余渠道内容）；各渠道锁已按版本写好，不会被重推
   const rendered = installedIsCanary && versionChannels.size > 1 ? [installTarget] : [...versionChannels.keys()]
+  const previousReplyState = await readUpdateReplyState()
+  const replyState: UpdateReplyState =
+    previousReplyState?.version === installTarget ? previousReplyState : { version: installTarget, ids: [] }
 
   // 分组渲染：每个 Bot 渲染一次；多个渠道同时有待推送版本时逐版本拼接
   const botToImage = new Map<string, Array<ReturnType<typeof segment.image> | ReturnType<typeof segment.text>>>()
@@ -225,6 +269,13 @@ const Handler = async () => {
         logger.error(`发送更新提醒给主人失败 (via ${bot.account.selfId})，适配器未返回消息 ID`)
         continue
       }
+      replyState.ids = [...new Set([...replyState.ids, ...getUpdateNoticeReplyIds(msg)])]
+      await db.set(UPDATE_REPLY_IDS_KEY, replyState)
+      await db.set(UPDATE_PUSHED_KEY, installTarget)
+      if (!storedMsgId) {
+        storedMsgId = msg.messageId
+        await db.set(UPDATE_MSGID_KEY, storedMsgId)
+      }
       for (const [version, channelList] of versionChannels.entries()) {
         for (const channel of channelList) {
           const key = updateDeliveryKey(channel, version)
@@ -234,11 +285,6 @@ const Handler = async () => {
         }
       }
       await db.set(UPDATE_DELIVERED_KEY, deliveryState).catch(() => {})
-      await db.set(UPDATE_PUSHED_KEY, installTarget).catch(() => {})
-      if (!storedMsgId) {
-        storedMsgId = msg.messageId
-        await db.set(UPDATE_MSGID_KEY, storedMsgId).catch(() => {})
-      }
     } catch (error) {
       logger.error('发送更新提醒给主人失败 (via ' + bot.account.selfId + '): ' + error)
     }
@@ -251,7 +297,8 @@ const handleUpdateHook = wrapWithErrorHandler(
     // 引用回复推送图：直接安装推送时记录的版本 —— 框架 checkPkgUpdate 即便支持
     // tag 也覆盖不了金丝雀安装（semver 的 ASCII 序恒判「无更新」），且回复图
     // 对应的具体版本以推送时的记录为准
-    const pushedVersion = await db.get(UPDATE_PUSHED_KEY)
+    const replyState = await readUpdateReplyState()
+    const pushedVersion = replyState?.version ?? (await db.get(UPDATE_PUSHED_KEY))
     if (typeof pushedVersion === 'string' && pushedVersion) {
       await installAndRestart(e, pushedVersion)
       return
@@ -266,6 +313,7 @@ const handleUpdateHook = wrapWithErrorHandler(
           try {
             await db.del(UPDATE_MSGID_KEY)
             await db.del(UPDATE_PUSHED_KEY)
+            await db.del(UPDATE_REPLY_IDS_KEY)
             await db.del(UPDATE_DELIVERED_KEY)
             for (const ch of UPDATE_CHANNELS) {
               await db.del(updateLockKey(ch))
@@ -289,11 +337,10 @@ const handleUpdateHook = wrapWithErrorHandler(
 
 export const kkkUpdate = hooks.message.friend(
   async (e, next) => {
-    if (e.msg.includes('更新')) {
-      const msgId = (await db.get(UPDATE_MSGID_KEY)) as string
-      if (e.replyId === msgId) {
-        await handleUpdateHook(e)
-      }
+    if (e.msg.includes('更新') && e.replyId) {
+      const [msgId, replyState] = await Promise.all([db.get(UPDATE_MSGID_KEY).catch(() => undefined), readUpdateReplyState()])
+      const replyMatches = replyState ? replyState.ids.includes(e.replyId) : await matchesLegacyUpdateReply(e, msgId)
+      if (replyMatches) await handleUpdateHook(e)
     }
     next()
   },
@@ -350,6 +397,7 @@ const installAndRestart = async (e: Message, version: string) => {
     try {
       await db.del(UPDATE_MSGID_KEY)
       await db.del(UPDATE_PUSHED_KEY)
+      await db.del(UPDATE_REPLY_IDS_KEY)
       await db.del(UPDATE_DELIVERED_KEY)
       for (const ch of UPDATE_CHANNELS) {
         await db.del(updateLockKey(ch))
@@ -669,6 +717,7 @@ export const kkkUpdateTest =
     async (_e: Message, next) => {
       await db.del(UPDATE_MSGID_KEY)
       await db.del(UPDATE_PUSHED_KEY)
+      await db.del(UPDATE_REPLY_IDS_KEY)
       await db.del(UPDATE_DELIVERED_KEY)
       for (const ch of UPDATE_CHANNELS) {
         await db.del(updateLockKey(ch))
