@@ -4,17 +4,18 @@
  */
 
 import { Button, Form, Spinner, Tabs, Tooltip, toast, useOverlayState } from '@heroui/react'
-import { useMemoizedFn, useRequest, useSetState, useUpdateEffect } from 'ahooks'
+import { useMemoizedFn, useRequest, useSetState } from 'ahooks'
 import equal from 'fast-deep-equal'
 import gsap from 'gsap'
 import { GitCompare, RotateCcw, Save } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, type FormEvent, type Key, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, useRef, type FormEvent, type Key } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { getConfig, saveConfig } from '../../api/config'
 import type { ConfigType } from '../../types/config'
 import { fadeInFrom, fadeInTo, getAnimationDuration, getStaggerDelay } from '../../utils/animations'
 import { ConfigDiffOverlay } from './config-panel/ConfigDiffOverlay'
+import { ConfigPageTrack } from './config-panel/ConfigPageTrack'
 import { createConfigFieldRenderers } from './config-panel/fieldRenderers'
 import { getLayoutClasses } from './config-panel/layout'
 import { configFiles } from './config-panel/options'
@@ -27,38 +28,18 @@ interface ConfigPanelProps {
   device?: DeviceLayout
 }
 
-interface PageSwipeState {
-  pointerId: number
-  activeIndex: number
-  startX: number
-  startY: number
-  startTime: number
-  startTranslate: number
-  width: number
-  isDragging: boolean
-}
-
 const ConfigPanel = ({ device = 'desktop' }: ConfigPanelProps) => {
   const panelRef = useRef<HTMLDivElement>(null)
-  const pageViewportRef = useRef<HTMLDivElement>(null)
-  const pageTrackRef = useRef<HTMLDivElement>(null)
-  const pageSwipeRef = useRef<PageSwipeState | null>(null)
   const [searchParams, setSearchParams] = useSearchParams()
   const diffState = useOverlayState()
 
-  // 从 URL 查询参数获取当前配置文件，默认为 'amagi'
   const fileParam = searchParams.get('file')
-  const isValidFile = fileParam && configFiles.some((f) => f.key === fileParam)
-  const initialActiveFile = (isValidFile ? fileParam : 'amagi') as ConfigFileKey
-
+  const activeFile = configFiles.find((file) => file.key === fileParam)?.key ?? 'amagi'
   const [state, setPanelState] = useSetState({
     config: null as ConfigType | null,
-    savedConfig: null as ConfigType | null,
-    activeFile: initialActiveFile as ConfigFileKey
+    savedConfig: null as ConfigType | null
   })
-  const { activeFile, config, savedConfig } = state
-  const activeIndex = configFiles.findIndex((file) => file.key === activeFile)
-  const activeIndexRef = useRef(activeIndex)
+  const { config, savedConfig } = state
   const classes = useMemo(() => getLayoutClasses(device), [device])
   const controlSize = device === 'mobile' ? 'sm' : 'md'
 
@@ -143,130 +124,21 @@ const ConfigPanel = ({ device = 'desktop' }: ConfigPanelProps) => {
 
   const setActiveFile = useMemoizedFn((file: ConfigFileKey) => {
     if (file === activeFile) return
-
-    activeIndexRef.current = configFiles.findIndex((item) => item.key === file)
-    setPanelState({ activeFile: file })
-    setSearchParams({ file })
+    const next = new URLSearchParams(searchParams)
+    next.set('file', file)
+    setSearchParams(next)
   })
 
   const handleTabChange = useMemoizedFn((key: Key) => {
     setActiveFile(key as ConfigFileKey)
   })
 
-  const handlePagePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (device !== 'mobile' || event.pointerType !== 'touch' || !event.isPrimary || event.button !== 0) return
-    if (
-      event.target instanceof Element &&
-      event.target.closest('button, input, textarea, select, [role="slider"], [data-config-swipe-ignore]')
-    ) {
-      return
-    }
-
-    const track = pageTrackRef.current
-    const viewportBounds = event.currentTarget.getBoundingClientRect()
-    if (!track || viewportBounds.width === 0) return
-
-    pageSwipeRef.current = {
-      pointerId: event.pointerId,
-      activeIndex: activeIndexRef.current,
-      startX: event.clientX,
-      startY: event.clientY,
-      startTime: event.timeStamp,
-      startTranslate: track.getBoundingClientRect().left - viewportBounds.left,
-      width: viewportBounds.width,
-      isDragging: false
-    }
-  }
-
-  const handlePagePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const swipe = pageSwipeRef.current
-    const track = pageTrackRef.current
-    if (!swipe || swipe.pointerId !== event.pointerId || !track) return
-
-    const deltaX = event.clientX - swipe.startX
-    const deltaY = event.clientY - swipe.startY
-    if (!swipe.isDragging) {
-      if (Math.abs(deltaY) > 8 && Math.abs(deltaY) > Math.abs(deltaX)) {
-        pageSwipeRef.current = null
-        return
-      }
-
-      if (Math.abs(deltaX) <= 8 || Math.abs(deltaX) <= Math.abs(deltaY)) return
-
-      swipe.isDragging = true
-      track.style.transition = 'none'
-    }
-
-    let translateX = swipe.startTranslate + deltaX
-    const minTranslate = -(configFiles.length - 1) * swipe.width
-    if (translateX > 0) translateX *= 0.2
-    if (translateX < minTranslate) translateX = minTranslate + (translateX - minTranslate) * 0.2
-
-    track.style.transform = `translate3d(${translateX}px, 0, 0)`
-    if (event.cancelable) event.preventDefault()
-  }
-
-  const finishPageSwipe = (event: ReactPointerEvent<HTMLDivElement>, allowNavigation: boolean) => {
-    const swipe = pageSwipeRef.current
-    const track = pageTrackRef.current
-    if (!swipe || swipe.pointerId !== event.pointerId) return
-
-    pageSwipeRef.current = null
-    if (!swipe.isDragging || !track) return
-
-    const deltaX = event.clientX - swipe.startX
-    const elapsed = Math.max(event.timeStamp - swipe.startTime, 1)
-    const velocity = deltaX / elapsed
-    const shouldChangePage = Math.abs(deltaX) >= swipe.width * 0.2 || (Math.abs(velocity) >= 0.5 && Math.abs(deltaX) >= 16)
-    let targetIndex = swipe.activeIndex
-
-    if (allowNavigation && shouldChangePage) {
-      targetIndex += deltaX < 0 ? 1 : -1
-      targetIndex = Math.max(0, Math.min(configFiles.length - 1, targetIndex))
-    } else {
-      targetIndex = activeIndexRef.current
-    }
-
-    track.style.transition = ''
-    void track.offsetWidth
-    track.style.transform = `translate3d(${-targetIndex * swipe.width}px, 0, 0)`
-
-    const targetFile = configFiles[targetIndex]
-    if (targetFile.key !== activeFile) setActiveFile(targetFile.key)
-  }
-
   const handleFormSubmit = useMemoizedFn((event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     handleSave()
   })
 
-  useEffect(() => {
-    // 监听 URL 查询参数变化，同步到状态
-    const fileParam = searchParams.get('file')
-    const isValidFile = fileParam && configFiles.some((f) => f.key === fileParam)
-    if (isValidFile && fileParam !== activeFile) {
-      activeIndexRef.current = configFiles.findIndex((file) => file.key === fileParam)
-      setPanelState({ activeFile: fileParam as ConfigFileKey })
-    }
-  }, [searchParams, activeFile, setPanelState])
-
-  useLayoutEffect(() => {
-    const viewport = pageViewportRef.current
-    const activeSlide = Array.from(pageTrackRef.current?.children ?? []).find(
-      (slide) => slide.getAttribute('data-config-slide') === activeFile
-    )
-    if (!viewport || !activeSlide) return
-
-    const updateViewportHeight = () => {
-      viewport.style.height = `${activeSlide.getBoundingClientRect().height}px`
-    }
-
-    updateViewportHeight()
-    const resizeObserver = new ResizeObserver(updateViewportHeight)
-    resizeObserver.observe(activeSlide)
-
-    return () => resizeObserver.disconnect()
-  }, [activeFile, device])
+  const panelReady = !loading && config !== null
 
   useEffect(() => {
     const container = panelRef.current?.querySelector<HTMLElement>('[data-config-tabs-scroll="true"]')
@@ -291,12 +163,10 @@ const ConfigPanel = ({ device = 'desktop' }: ConfigPanelProps) => {
     return () => {
       container.removeEventListener('wheel', handleTabsWheel)
     }
-  }, [config])
+  }, [panelReady])
 
   const animateCurrentPanel = useMemoizedFn(() => {
-    const activeSlide = Array.from(pageTrackRef.current?.children ?? []).find(
-      (slide) => slide.getAttribute('data-config-slide') === activeFile
-    )
+    const activeSlide = panelRef.current?.querySelector<HTMLElement>(`[data-config-slide="${activeFile}"]`)
     if (!activeSlide) return
 
     gsap.fromTo(activeSlide.querySelectorAll('[data-config-section]'), fadeInFrom, {
@@ -312,10 +182,6 @@ const ConfigPanel = ({ device = 'desktop' }: ConfigPanelProps) => {
     animateCurrentPanel()
   }, [config, animateCurrentPanel])
 
-  useUpdateEffect(() => {
-    animateCurrentPanel()
-  }, [activeFile])
-
   const renderers = useMemo(
     () =>
       config
@@ -330,7 +196,7 @@ const ConfigPanel = ({ device = 'desktop' }: ConfigPanelProps) => {
     [config, device, classes, validationErrors, updateConfigValue]
   )
 
-  if (loading || !config) {
+  if (!panelReady) {
     return (
       <div className={`${classes.root} ${classes.loading}`}>
         <Spinner size="sm" aria-label="正在读取配置" />
@@ -404,47 +270,18 @@ const ConfigPanel = ({ device = 'desktop' }: ConfigPanelProps) => {
 
         <div className="relative min-w-0 max-w-full">
           {actionControls}
-          <div
-            ref={pageViewportRef}
-            className={classes.pageViewport}
-            onPointerDown={handlePagePointerDown}
-            onPointerMove={handlePagePointerMove}
-            onPointerUp={(event) => finishPageSwipe(event, true)}
-            onPointerCancel={(event) => finishPageSwipe(event, false)}
-          >
-            <div
-              ref={pageTrackRef}
-              className={classes.pageTrack}
-              style={{
-                width: `${configFiles.length * 100}%`,
-                transform: `translate3d(-${activeIndex * (100 / configFiles.length)}%, 0, 0)`
-              }}
-            >
-              {configFiles.map((file) => {
-                const isActive = file.key === activeFile
-
-                return (
-                  <div
-                    key={file.key}
-                    className={classes.pageSlide}
-                    style={{ width: `${100 / configFiles.length}%` }}
-                    data-config-slide={file.key}
-                    aria-hidden={!isActive}
-                    inert={!isActive}
-                  >
-                    <ActiveConfigPage
-                      activeFile={file.key}
-                      classes={classes}
-                      config={config}
-                      device={device}
-                      renderers={renderers}
-                      updateConfigValue={updateConfigValue}
-                    />
-                  </div>
-                )
-              })}
-            </div>
-          </div>
+          <ConfigPageTrack activeFile={activeFile} device={device} onChange={setActiveFile}>
+            {(file) => (
+              <ActiveConfigPage
+                activeFile={file}
+                classes={classes}
+                config={config}
+                device={device}
+                renderers={renderers}
+                updateConfigValue={updateConfigValue}
+              />
+            )}
+          </ConfigPageTrack>
         </div>
       </Form>
     </div>

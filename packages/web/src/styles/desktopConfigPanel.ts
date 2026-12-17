@@ -44,10 +44,8 @@ export const desktopConfigPanelClasses: ConfigPanelLayoutClasses = {
   tabsListContainer:
     'w-full min-w-0 max-w-full overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
   tabsList: 'w-fit min-w-max *:w-fit *:min-w-fit *:flex-none *:shrink-0 *:whitespace-nowrap',
-  pageViewport:
-    'min-w-0 max-w-full overflow-hidden transition-[height] duration-500 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-  pageTrack:
-    'flex items-start transition-transform duration-500 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-  pageSlide: 'min-w-0 flex-none',
+  pageViewport: 'min-w-0 max-w-full overflow-clip',
+  pageTrack: 'flex w-full items-start gap-4',
+  pageSlide: 'min-w-0 w-full flex-none',
   topLevelFields: 'mb-4 space-y-4 px-2'
 }

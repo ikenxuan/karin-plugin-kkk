@@ -1,3 +1,5 @@
+import { memo } from 'react'
+
 import type { ConfigFileKey } from '../types'
 import AmagiConfigPage from './AmagiConfigPage'
 import AppConfigPage from './AppConfigPage'
@@ -34,4 +36,4 @@ const ActiveConfigPage = (props: ActiveConfigPageProps) => {
   }
 }
 
-export default ActiveConfigPage
+export default memo(ActiveConfigPage)
