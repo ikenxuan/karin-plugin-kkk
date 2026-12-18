@@ -2,6 +2,18 @@
 
 # Changelog
 
+## [2.46.0-rc.2](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0-rc.1...v2.46.0-rc.2) (2026-12-18)
+
+
+### ✨ 新功能
+
+* 配置页滑动切换与轨道动画 (#383) ([4a5480d](https://github.com/ikenxuan/karin-plugin-kkk/commit/4a5480dad91a615e27f840b79a7298d93d536df1))
+
+
+### 🐛 错误修复
+
+* 修复 QQBot 更新提醒引用回复路由 (#382) ([afe7693](https://github.com/ikenxuan/karin-plugin-kkk/commit/afe769316eb888c836645b44aa5089b2724e7c1b))
+
 ## [2.46.0-rc.1](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0-rc.0...v2.46.0-rc.1) (2026-12-17)
 
 
