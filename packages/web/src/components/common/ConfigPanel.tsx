@@ -4,7 +4,7 @@
  */
 
 import { Button, Form, Spinner, Tabs, Tooltip, toast, useOverlayState } from '@heroui/react'
-import { useMemoizedFn, useRequest, useSetState, useUpdateEffect } from 'ahooks'
+import { useMemoizedFn, useRequest, useSetState } from 'ahooks'
 import equal from 'fast-deep-equal'
 import gsap from 'gsap'
 import { GitCompare, RotateCcw, Save } from 'lucide-react'
@@ -15,6 +15,7 @@ import { getConfig, saveConfig } from '../../api/config'
 import type { ConfigType } from '../../types/config'
 import { fadeInFrom, fadeInTo, getAnimationDuration, getStaggerDelay } from '../../utils/animations'
 import { ConfigDiffOverlay } from './config-panel/ConfigDiffOverlay'
+import { ConfigPageTrack } from './config-panel/ConfigPageTrack'
 import { createConfigFieldRenderers } from './config-panel/fieldRenderers'
 import { getLayoutClasses } from './config-panel/layout'
 import { configFiles } from './config-panel/options'
@@ -32,17 +33,13 @@ const ConfigPanel = ({ device = 'desktop' }: ConfigPanelProps) => {
   const [searchParams, setSearchParams] = useSearchParams()
   const diffState = useOverlayState()
 
-  // 从 URL 查询参数获取当前配置文件，默认为 'amagi'
   const fileParam = searchParams.get('file')
-  const isValidFile = fileParam && configFiles.some((f) => f.key === fileParam)
-  const initialActiveFile = (isValidFile ? fileParam : 'amagi') as ConfigFileKey
-
+  const activeFile = configFiles.find((file) => file.key === fileParam)?.key ?? 'amagi'
   const [state, setPanelState] = useSetState({
     config: null as ConfigType | null,
-    savedConfig: null as ConfigType | null,
-    activeFile: initialActiveFile as ConfigFileKey
+    savedConfig: null as ConfigType | null
   })
-  const { activeFile, config, savedConfig } = state
+  const { config, savedConfig } = state
   const classes = useMemo(() => getLayoutClasses(device), [device])
   const controlSize = device === 'mobile' ? 'sm' : 'md'
 
@@ -125,10 +122,15 @@ const ConfigPanel = ({ device = 'desktop' }: ConfigPanelProps) => {
     fetchConfig()
   })
 
+  const setActiveFile = useMemoizedFn((file: ConfigFileKey) => {
+    if (file === activeFile) return
+    const next = new URLSearchParams(searchParams)
+    next.set('file', file)
+    setSearchParams(next)
+  })
+
   const handleTabChange = useMemoizedFn((key: Key) => {
-    const newFile = key as ConfigFileKey
-    // 只更新 URL，让 useEffect 同步状态，避免双重渲染
-    setSearchParams({ file: newFile })
+    setActiveFile(key as ConfigFileKey)
   })
 
   const handleFormSubmit = useMemoizedFn((event: FormEvent<HTMLFormElement>) => {
@@ -136,14 +138,7 @@ const ConfigPanel = ({ device = 'desktop' }: ConfigPanelProps) => {
     handleSave()
   })
 
-  useEffect(() => {
-    // 监听 URL 查询参数变化，同步到状态
-    const fileParam = searchParams.get('file')
-    const isValidFile = fileParam && configFiles.some((f) => f.key === fileParam)
-    if (isValidFile && fileParam !== activeFile) {
-      setPanelState({ activeFile: fileParam as ConfigFileKey })
-    }
-  }, [searchParams, activeFile, setPanelState])
+  const panelReady = !loading && config !== null
 
   useEffect(() => {
     const container = panelRef.current?.querySelector<HTMLElement>('[data-config-tabs-scroll="true"]')
@@ -168,12 +163,13 @@ const ConfigPanel = ({ device = 'desktop' }: ConfigPanelProps) => {
     return () => {
       container.removeEventListener('wheel', handleTabsWheel)
     }
-  }, [config])
+  }, [panelReady])
 
   const animateCurrentPanel = useMemoizedFn(() => {
-    if (!panelRef.current) return
+    const activeSlide = panelRef.current?.querySelector<HTMLElement>(`[data-config-slide="${activeFile}"]`)
+    if (!activeSlide) return
 
-    gsap.fromTo(panelRef.current.querySelectorAll('[data-config-section]'), fadeInFrom, {
+    gsap.fromTo(activeSlide.querySelectorAll('[data-config-section]'), fadeInFrom, {
       ...fadeInTo,
       duration: getAnimationDuration(0.35),
       stagger: getStaggerDelay(0.03)
@@ -185,10 +181,6 @@ const ConfigPanel = ({ device = 'desktop' }: ConfigPanelProps) => {
     if (panelRef.current) panelRef.current.dataset.animated = 'true'
     animateCurrentPanel()
   }, [config, animateCurrentPanel])
-
-  useUpdateEffect(() => {
-    animateCurrentPanel()
-  }, [activeFile])
 
   const renderers = useMemo(
     () =>
@@ -204,7 +196,7 @@ const ConfigPanel = ({ device = 'desktop' }: ConfigPanelProps) => {
     [config, device, classes, validationErrors, updateConfigValue]
   )
 
-  if (loading || !config) {
+  if (!panelReady) {
     return (
       <div className={`${classes.root} ${classes.loading}`}>
         <Spinner size="sm" aria-label="正在读取配置" />
@@ -278,15 +270,18 @@ const ConfigPanel = ({ device = 'desktop' }: ConfigPanelProps) => {
 
         <div className="relative min-w-0 max-w-full">
           {actionControls}
-          <ActiveConfigPage
-            key={activeFile}
-            activeFile={activeFile}
-            classes={classes}
-            config={config}
-            device={device}
-            renderers={renderers}
-            updateConfigValue={updateConfigValue}
-          />
+          <ConfigPageTrack activeFile={activeFile} device={device} onChange={setActiveFile}>
+            {(file) => (
+              <ActiveConfigPage
+                activeFile={file}
+                classes={classes}
+                config={config}
+                device={device}
+                renderers={renderers}
+                updateConfigValue={updateConfigValue}
+              />
+            )}
+          </ConfigPageTrack>
         </div>
       </Form>
     </div>

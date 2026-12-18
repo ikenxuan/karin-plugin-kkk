@@ -18,6 +18,9 @@ export interface ConfigPanelLayoutClasses {
   divider: string
   tabsListContainer: string
   tabsList: string
+  pageViewport: string
+  pageTrack: string
+  pageSlide: string
   topLevelFields: string
 }
 
@@ -41,5 +44,9 @@ export const desktopConfigPanelClasses: ConfigPanelLayoutClasses = {
   tabsListContainer:
     'w-full min-w-0 max-w-full overflow-x-auto overflow-y-hidden overscroll-x-contain overscroll-y-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
   tabsList: 'w-fit min-w-max *:w-fit *:min-w-fit *:flex-none *:shrink-0 *:whitespace-nowrap',
+  pageViewport: 'min-w-0 max-w-full',
+  pageTrack:
+    'flex w-full snap-x snap-mandatory items-start gap-4 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+  pageSlide: 'min-w-0 w-full flex-none snap-start snap-always',
   topLevelFields: 'mb-4 space-y-4 px-2'
 }
