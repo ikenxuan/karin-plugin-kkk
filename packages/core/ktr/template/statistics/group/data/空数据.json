@@ -1,0 +1,20 @@
+{
+  "groupId": "1145141919",
+  "groupName": "空数据测试群",
+  "generatedAt": "2026-12-19 12:00",
+  "groupTotalParses": 0,
+  "groupUniqueUsers": 0,
+  "parsesPerUser": 0,
+  "activeDays": 0,
+  "platformData": [],
+  "trend": [],
+  "globalDailyAverage": 0,
+  "topUsers": [],
+  "hourly": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  "weekday": [0, 0, 0, 0, 0, 0, 0],
+  "platformHourly": [],
+  "workTypes": [],
+  "metrics": [],
+  "globalTotalGroups": 0,
+  "globalTotalParses": 0
+}

@@ -1,1 +1,5 @@
 template/**/*.json
+!template/statistics/group/data/基本数据.json
+!template/statistics/group/data/空数据.json
+!template/statistics/global/data/正常数据.json
+!template/statistics/global/data/老库升级.json
