@@ -15,6 +15,6 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
-    "tsdown": "^0.23.11"
+    "tsdown": "^0.23.12"
   }
 }
