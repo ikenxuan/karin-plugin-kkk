@@ -2,6 +2,10 @@
 
 # Changelog
 
+## [2.46.0](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.45.3...v2.46.0) (2026-12-24)
+
+> 本版本为测试/预览线的转正发布，自上一个 tag 以来没有新增常规提交。完整变更记录见 `2.46.0-rc.2` 及更早的各小节。
+
 ## [2.46.0-rc.2](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0-rc.1...v2.46.0-rc.2) (2026-12-18)
 
 
