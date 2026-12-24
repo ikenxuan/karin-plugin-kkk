@@ -40,8 +40,8 @@ function StarsCount() {
 
 export function GitHubLink() {
   return (
-    <Link href={`https://github.com/${GITHUB_REPO}`} target="_blank" className="no-underline">
-      <Button variant="ghost" size="sm">
+    <Link href={`https://github.com/${GITHUB_REPO}`} target="_blank" className="no-underline shrink-0">
+      <Button variant="ghost" size="sm" className="gap-1 px-2 whitespace-nowrap">
         <FaGithub size={20} />
         <StarsCount />
       </Button>
