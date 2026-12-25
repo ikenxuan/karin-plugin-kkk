@@ -135,7 +135,7 @@ class Tools {
       logger.debug(`检测到${source}为图片，尝试识别二维码...`)
       const response = await axios.get(imageUrl, { responseType: 'arraybuffer' })
       const buffer = Buffer.from(response.data)
-      const qrContent = scanSync(buffer)
+      const qrContents = scanSync(buffer)
       const patterns = [
         /(https?:\/\/)?(www|v|jx|m|jingxuan)\.(douyin|iesdouyin)\.com/i, // 抖音分享链接
         /https:\/\/aweme\.snssdk\.com\/aweme\/v1\/play/i, // 抖音 CDN 下载链接
@@ -143,11 +143,12 @@ class Tools {
         /(快手.*快手|v\.kuaishou\.com|kuaishou\.com)/, // 快手
         /(xiaohongshu\.com|rednote\.com|xhslink\.(?:com|cn))/ // 小红书
       ]
-      if (qrContent && patterns.some((pattern) => pattern.test(qrContent))) {
+      const qrContent = qrContents.find((content) => patterns.some((pattern) => pattern.test(content)))
+      if (qrContent) {
         logger.debug(`从${source}二维码中识别到支持的平台链接: ${qrContent}`)
         return qrContent
-      } else if (qrContent) {
-        logger.debug(`识别到二维码内容但不是支持的平台: ${qrContent}`)
+      } else if (qrContents.length > 0) {
+        logger.debug(`识别到二维码内容但不是支持的平台: ${qrContents.join(', ')}`)
       }
     } catch (error) {
       logger.error(`识别${source}二维码时发生错误:`, error)
