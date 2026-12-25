@@ -70,8 +70,8 @@ export const MirrorSiteDropdown = () => {
 
   return (
     <Dropdown>
-      <DropdownTrigger className="inline-flex items-center gap-2 rounded-full px-3 h-8 text-sm bg-transparent hover:bg-default">
-        <span className="inline-flex items-center gap-2">
+      <DropdownTrigger className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 h-8 text-sm bg-transparent hover:bg-default">
+        <span className="inline-flex items-center gap-1.5">
           <Icon icon="lucide:globe" width={16} />
           镜像站
         </span>

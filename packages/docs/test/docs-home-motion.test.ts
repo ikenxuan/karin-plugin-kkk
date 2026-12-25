@@ -19,6 +19,8 @@ import { bakeTerrain, bakeTerrainAsync, createTerrainHeightSampler, getTerrainHe
 import { getHomeWorldScrollState } from '../lib/home-world-scroll'
 
 const source = (name: string) => readFileSync(new URL(`../components/home/${name}.tsx`, import.meta.url), 'utf8')
+const rootLayout = readFileSync(new URL('../app/layout.tsx', import.meta.url), 'utf8')
+const homeLayout = readFileSync(new URL('../app/(home)/layout.tsx', import.meta.url), 'utf8')
 const homeWorldShaders = readFileSync(new URL('../lib/home-world-shaders.ts', import.meta.url), 'utf8')
 const referenceBloom = readFileSync(new URL('../lib/home-reference-bloom.ts', import.meta.url), 'utf8')
 const asset = (name: string) => new URL(`../public/home-world/${name}`, import.meta.url)
@@ -505,6 +507,11 @@ describe('homepage animation budget', () => {
 
     expect(provider).not.toContain('lagSmoothing(0)')
     expect(provider).toContain('gsap.ticker.add(raf)')
+  })
+
+  it('keeps homepage Lenis scrolling out of documentation routes', () => {
+    expect(rootLayout).not.toContain('LenisProvider')
+    expect(homeLayout).toContain('<LenisProvider>')
   })
 
   it('keeps the 3D camera journey continuous when lazy content changes the refreshed page end', () => {

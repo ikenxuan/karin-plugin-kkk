@@ -1,12 +1,11 @@
 import type * as PageTree from 'fumadocs-core/page-tree'
-import { DocsBody, DocsDescription, DocsPage, DocsTitle } from 'fumadocs-ui/layouts/notebook/page'
+import { DocsBody, DocsDescription, DocsPage, DocsTitle, PageLastUpdate } from 'fumadocs-ui/layouts/spacious/page'
 import { createRelativeLink } from 'fumadocs-ui/mdx'
-import { PageLastUpdate } from 'fumadocs-ui/page'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 
 import { MarkdownCopyButton, ViewOptionsPopover } from '@/components/ai/page-actions'
-import { DocsFooter } from '@/components/DocsFooter'
+import { Footer } from '@/components/Footer'
 import { TocCopyUrl, TocBottomLinks } from '@/components/toc-extras'
 import { getPageImage, source } from '@/lib/source'
 import { getMDXComponents } from '@/mdx-components'
@@ -71,8 +70,9 @@ export default async function Page(props: PageProps) {
   const page = source.getPage(params.slug)
   if (!page) notFound()
 
-  const { body: MDX, toc, lastModified } = await page.data.load()
-  const tree = source.pageTree
+  const { body: MDX, toc } = await page.data.load()
+  const lastModified = page.data.lastModified
+  const tree = source.getPageTree()
   const navItems = getNavItems(tree, page.url)
   const filePath = params.slug?.join('/') || 'index'
 
@@ -85,7 +85,7 @@ export default async function Page(props: PageProps) {
         footer: <TocBottomLinks />
       }}
       full={page.data.full}
-      footer={{ component: <DocsFooter {...navItems} /> }}
+      footer={{ items: { previous: navItems.prev, next: navItems.next } }}
     >
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription>{page.data.description}</DocsDescription>
@@ -98,9 +98,10 @@ export default async function Page(props: PageProps) {
         />
         {lastModified && (
           <div className="pt-8 mt-8 border-t">
-            <PageLastUpdate date={new Date(lastModified)} />
+            <PageLastUpdate date={lastModified} />
           </div>
         )}
+        <Footer />
       </DocsBody>
     </DocsPage>
   )

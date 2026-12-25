@@ -1,12 +1,11 @@
-import { DocsLayout } from 'fumadocs-ui/layouts/notebook'
-import { DocsPage, DocsBody } from 'fumadocs-ui/page'
+import { DocsLayout } from 'fumadocs-ui/layouts/spacious'
+import { DocsBody, DocsPage } from 'fumadocs-ui/layouts/spacious/page'
 
 import { ChangelogDropdown } from '@/components/changelog-dropdown'
 import { ChangelogViewer } from '@/components/changelog-viewer'
 import { GitHubLink } from '@/components/github-link'
 import { KKKLogo } from '@/components/kkk-logo'
 import { MirrorSiteDropdown } from '@/components/mirror-site-dropdown'
-import { SidebarFooter } from '@/components/sidebar-footer'
 import { getChangelog } from '@/lib/changelog'
 import { baseOptions } from '@/lib/layout.shared'
 import { source } from '@/lib/source'
@@ -35,29 +34,26 @@ export default async function ChangelogPage({ searchParams }: { searchParams: Pr
 
   return (
     <DocsLayout
-      tree={source.pageTree}
+      tree={source.getPageTree()}
       {...baseOptions()}
-      sidebar={{
-        footer: <SidebarFooter latestVersion={latestVersion} currentVersion={currentVersion} />
-      }}
       nav={{
         ...baseOptions().nav,
-        children: (
-          <div className="flex gap-3 items-center mr-2 md:mr-0 in-[aside]:hidden">
-            <div className="hidden md:block">
-              <ChangelogDropdown latestVersion={latestVersion} currentVersion={currentVersion} />
-            </div>
-            <div className="hidden md:block">
-              <MirrorSiteDropdown />
-            </div>
-            <GitHubLink />
-          </div>
-        ),
-        mode: 'top',
         title: <KKKLogo />
       }}
+      links={[
+        {
+          type: 'custom',
+          children: (
+            <div className="flex w-full items-center justify-between gap-1">
+              <ChangelogDropdown latestVersion={latestVersion} currentVersion={currentVersion} />
+              <MirrorSiteDropdown />
+              <GitHubLink />
+            </div>
+          )
+        }
+      ]}
     >
-      <DocsPage toc={toc} full={false} tableOfContent={{ enabled: true, footer: null }}>
+      <DocsPage toc={toc} tableOfContent={{ footer: null }}>
         <DocsBody>
           <ChangelogViewer items={displayItems} />
         </DocsBody>
