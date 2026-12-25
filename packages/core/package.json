@@ -88,7 +88,7 @@
     "@kkk/richtext": "workspace:*",
     "@outpacelabs/avatars": "^0.6.0",
     "@phosphor-icons/react": "^2.1.10",
-    "@thesvg/icons": "^4.1.8",
+    "@thesvg/icons": "^4.1.9",
     "@types/heic-decode": "^2.0.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
@@ -130,5 +130,5 @@
     "web": "./lib/web.config.js",
     "ts-web": "./src/web.config.ts"
   },
-  "timestamp": "2026-12-23T22:39:54.913Z"
+  "timestamp": "2026-12-25T18:14:57.762Z"
 }

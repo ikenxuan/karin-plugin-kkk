@@ -377,8 +377,8 @@ importers:
         specifier: ^2.1.10
         version: 2.1.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@thesvg/icons':
-        specifier: ^4.1.8
-        version: 4.1.8
+        specifier: ^4.1.9
+        version: 4.1.9
       '@types/heic-decode':
         specifier: ^2.0.1
         version: 2.0.1
@@ -3150,8 +3150,8 @@ packages:
     peerDependencies:
       vite: 8.4.4
 
-  '@thesvg/icons@4.1.8':
-    resolution: {integrity: sha512-TROPPah7M6HkwoHFw2RvZ2Qo0VUr84GkqiiICEJTEbOpbLsp0q/VX1mtY9iQj8/JdhMzYPMRhd3pQWGiXaZ1ww==}
+  '@thesvg/icons@4.1.9':
+    resolution: {integrity: sha512-AxBa656zn3jS15sLrQCm0mDrfDmmHJMcAl+RSxGHdRv4L4o6nVdU6TfKHKVZ1R8SFycRfUMWBOC6aTNzhI0+rw==}
     engines: {node: '>=18'}
 
   '@ts-morph/common@0.29.1':
@@ -9360,7 +9360,7 @@ snapshots:
       tailwindcss: 4.3.5
       vite: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
 
-  '@thesvg/icons@4.1.8': {}
+  '@thesvg/icons@4.1.9': {}
 
   '@ts-morph/common@0.29.1':
     dependencies:
