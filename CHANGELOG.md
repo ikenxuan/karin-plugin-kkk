@@ -2,6 +2,18 @@
 
 # Changelog
 
+## [2.47.0-beta.0](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0...v2.47.0-beta.0) (2026-12-26)
+
+
+### ✨ 新功能
+
+* **docs:** migrate to Fumadocs 17 (#385) ([d753ad6](https://github.com/ikenxuan/karin-plugin-kkk/commit/d753ad6fb2067130e17f59ed922030c860778de4))
+
+
+### 🐛 错误修复
+
+* 适配二维码扫描数组结果 (#386) ([e7cd9ba](https://github.com/ikenxuan/karin-plugin-kkk/commit/e7cd9ba830e4edf320c2b9f63831599d17bed88e))
+
 ## [2.46.0](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.45.3...v2.46.0) (2026-12-24)
 
 > 本版本为测试/预览线的转正发布，自上一个 tag 以来没有新增常规提交。完整变更记录见 `2.46.0-rc.2` 及更早的各小节。
