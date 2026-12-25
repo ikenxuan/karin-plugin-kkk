@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '@heroui/styles';
+@import 'fumadocs-ui/css/generated/spacious.css';
 @import 'fumadocs-ui/css/black.css';
 @import 'fumadocs-ui/css/preset.css';
 @import 'fumadocs-twoslash/twoslash.css';
@@ -89,7 +90,6 @@ b {
       opacity: 0;
     }
   }
-
 }
 
 .dark {

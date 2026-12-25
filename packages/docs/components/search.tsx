@@ -1,6 +1,6 @@
 'use client'
 import { Chip, Kbd, Spinner } from '@heroui/react'
-import { useDocsSearch } from 'fumadocs-core/search/client'
+import { useFetchSearch } from 'fumadocs-core/search/client'
 import {
   SearchDialog,
   SearchDialogClose,
@@ -19,16 +19,13 @@ import { useEffect, useRef, useState, type CompositionEvent, type FocusEvent } f
 
 const DefaultSearchDialog = (props: SharedProps) => {
   const locale = 'zh-CN'
-  const { search, setSearch, query } = useDocsSearch({
-    type: 'fetch',
-    locale
-  })
+  const { search, onSearchChange, isLoading, data } = useFetchSearch({ locale })
   const isZhLocale = true
   const isComposingRef = useRef(false)
   const [inputValue, setInputValue] = useState(search)
   const normalizeSearchValue = (value: string) => (isZhLocale ? value : value)
   const commitSearchValue = (value: string) => {
-    setSearch(normalizeSearchValue(value))
+    onSearchChange(normalizeSearchValue(value))
   }
   useEffect(() => {
     if (!search.length) {
@@ -55,8 +52,8 @@ const DefaultSearchDialog = (props: SharedProps) => {
   }
   const searchKeyword = inputValue.trim()
   const hasSearchKeyword = searchKeyword.length > 0
-  const searchItems = query.data !== 'empty' ? query.data : null
-  const statusText = query.isLoading
+  const searchItems = data?.items ?? null
+  const statusText = isLoading
     ? isZhLocale
       ? '正在实时检索文档内容…'
       : 'Searching docs in real time...'
@@ -104,7 +101,7 @@ const DefaultSearchDialog = (props: SharedProps) => {
   )
 
   return (
-    <SearchDialog search={inputValue} onSearchChange={handleSearchChange} isLoading={query.isLoading} {...props}>
+    <SearchDialog search={inputValue} onSearchChange={handleSearchChange} isLoading={isLoading} data={data} {...props}>
       <SearchDialogOverlay className="backdrop-blur-[2px]" />
       <SearchDialogContent className="border-fd-border/70 shadow-2xl">
         <SearchDialogHeader>
@@ -118,10 +115,10 @@ const DefaultSearchDialog = (props: SharedProps) => {
           <SearchDialogClose />
         </SearchDialogHeader>
         <div className="px-3 pt-2 pb-1 flex flex-wrap items-center gap-2 border-b border-fd-border/60">
-          <Chip size="sm" variant={query.isLoading ? 'secondary' : 'soft'} color={query.isLoading ? 'accent' : 'default'}>
+          <Chip size="sm" variant={isLoading ? 'secondary' : 'soft'} color={isLoading ? 'accent' : 'default'}>
             {statusText}
           </Chip>
-          {query.isLoading && (
+          {isLoading && (
             <span className="inline-flex items-center gap-1 text-xs text-fd-muted-foreground">
               <Spinner size="sm" />
               {isZhLocale ? '检索中' : 'Searching'}

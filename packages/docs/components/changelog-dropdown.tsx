@@ -29,8 +29,8 @@ export function ChangelogDropdown({ latestVersion = 'v2.x.x', currentVersion = '
     router.push(`/changelog?version=${String(key)}`)
   }
   const triggerClassName = cn(
-    'relative isolate inline-flex w-fit origin-center items-center justify-center gap-2 whitespace-nowrap outline-none select-none no-highlight',
-    'h-9 px-3 text-sm font-medium md:h-8 rounded-3xl',
+    'relative isolate inline-flex w-fit shrink-0 origin-center items-center justify-center gap-1.5 whitespace-nowrap outline-none select-none no-highlight',
+    'h-9 px-2.5 text-sm font-medium md:h-8 rounded-3xl',
     'transform-gpu motion-reduce:transition-none',
     '[transition:transform_250ms_var(--ease-smooth),background-color_100ms_var(--ease-out),box-shadow_100ms_var(--ease-out)]',
     'cursor-(--cursor-interactive)',

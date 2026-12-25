@@ -3,7 +3,6 @@ import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
 import Script from 'next/script'
 
-import { LenisProvider } from '@/components/lenis-provider'
 import { SiteProvider } from '@/components/site-provider'
 import { HOME_SCROLL_RESET_SCRIPT } from '@/lib/home-loading'
 
@@ -172,9 +171,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }} />
       </head>
       <body className="flex flex-col min-h-screen">
-        <LenisProvider>
-          <SiteProvider>{children}</SiteProvider>
-        </LenisProvider>
+        <SiteProvider>{children}</SiteProvider>
       </body>
     </html>
   )
