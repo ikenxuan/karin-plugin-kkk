@@ -79,6 +79,23 @@ const isSafePublicHttpUrl = (url: string): boolean => {
   return true
 }
 
+const readQqbotCachedImage = async (file: string): Promise<Buffer | null> => {
+  const filename = path.basename(file)
+  if (!path.isAbsolute(file) || !/^[a-f0-9]{20}\.[a-z0-9]{1,15}$/.test(filename)) return null
+
+  const relative = path.join('@karinjs-adapter-qqbot', 'message-media', 'image', filename)
+  const expected = path.join(karinPathTemp, relative)
+  if (path.normalize(file) !== expected) return null
+
+  const realTemp = await fs.promises.realpath(karinPathTemp)
+  const realFile = await fs.promises.realpath(expected)
+  if (realFile !== path.join(realTemp, relative)) return null
+
+  const stats = await fs.promises.lstat(realFile)
+  if (!stats.isFile() || stats.size > 30 * 1024 * 1024) return null
+  return fs.promises.readFile(realFile)
+}
+
 /** 常用工具合集 */
 class Tools {
   private static readonly VIDEO_PREVIEW_REMOVED_RETENTION_MS = 5 * 60 * 1000
@@ -115,26 +132,20 @@ class Tools {
     cleanupTimer.unref?.()
   }
 
-  /**
-   * 获取引用消息
-   * @param e event 消息事件
-   * @returns 被引用的消息
-   */
-  /**
-   * 尝试从图片 URL 识别二维码并返回支持的平台链接
-   * @param imageUrl 图片 URL
-   * @param source 来源描述（用于日志）
-   * @returns 识别到的平台链接，或 null
-   */
-  private async tryScanImageQrCode(imageUrl: string, source: string): Promise<string | null> {
-    if (!isSafePublicHttpUrl(imageUrl)) {
-      logger.warn(`图片地址不是公网 http(s) 链接，跳过二维码识别: ${imageUrl}`)
-      return null
-    }
+  private async tryScanImageQrCode(file: string, source: string, protocol?: string): Promise<string | null> {
     try {
+      let buffer: Buffer | null = null
+      if (isSafePublicHttpUrl(file)) {
+        const response = await axios.get(file, { responseType: 'arraybuffer' })
+        buffer = Buffer.from(response.data)
+      } else if (protocol === 'qqbot') {
+        buffer = await readQqbotCachedImage(file)
+      }
+      if (!buffer) {
+        logger.warn(`${source}图片来源不受支持，跳过二维码识别`)
+        return null
+      }
       logger.debug(`检测到${source}为图片，尝试识别二维码...`)
-      const response = await axios.get(imageUrl, { responseType: 'arraybuffer' })
-      const buffer = Buffer.from(response.data)
       const qrContents = scanSync(buffer)
       const patterns = [
         /(https?:\/\/)?(www|v|jx|m|jingxuan)\.(douyin|iesdouyin)\.com/i, // 抖音分享链接
@@ -156,6 +167,11 @@ class Tools {
     return null
   }
 
+  /**
+   * 获取引用消息
+   * @param e event 消息事件
+   * @returns 被引用的消息
+   */
   async getReplyMessage(e: Message): Promise<string> {
     if (e.replyId) {
       const reply = await e.bot.getMsg(e.contact, e.replyId)
@@ -181,7 +197,7 @@ class Tools {
         } else if (v.type === 'json') {
           return v.data
         } else if (v.type === 'image') {
-          const qrResult = await this.tryScanImageQrCode(v.file, '引用消息')
+          const qrResult = await this.tryScanImageQrCode(v.file, '引用消息', e.bot.adapter.protocol)
           if (qrResult) return qrResult
         }
       }
