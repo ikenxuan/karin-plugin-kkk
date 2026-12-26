@@ -2,6 +2,13 @@
 
 # Changelog
 
+## [2.47.0-beta.1](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.47.0-beta.0...v2.47.0-beta.1) (2026-12-26)
+
+
+### 🐛 错误修复
+
+* 支持解析 QQ 官方机器人引用图片缓存中的二维码 (#386) ([728826c](https://github.com/ikenxuan/karin-plugin-kkk/commit/728826cd15e137b4244295c500d0b73cc1abb078))
+
 ## [2.47.0-beta.0](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.46.0...v2.47.0-beta.0) (2026-12-26)
 
 
