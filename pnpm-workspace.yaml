@@ -5,11 +5,10 @@ packages:
   - packages/amagi/packages/typegen
 
 overrides:
-  node-karin: 1.18.0
-  typescript: 7.0.2
+  node-karin: 1.18.1
+  typescript: 7.1.2
   ts-json-schema-generator>typescript: 6.0.2
-  fumadocs-twoslash>typescript: 7.1.2
-  vite: 8.4.4
+  vite: 8.4.6
 
 publicHoistPattern:
   - '*sqlite3*'
