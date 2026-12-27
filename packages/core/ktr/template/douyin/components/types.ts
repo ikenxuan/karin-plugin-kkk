@@ -26,6 +26,14 @@ export interface DouyinSubComment {
   image_list: string[] | null
   /** 与评论图片顺序一致的 Live Photo 标记；无实况图时省略 */
   imageLivePhotos?: boolean[]
+  /** 仅原生图片回复保留本条原始 AI 标记；仅 true 生效，不继承根评论。 */
+  isAiImage?: unknown
+  /** 与成功处理的原生回复图片同序，保留未知类型；仅 true 生效。 */
+  imageAiFlags?: unknown[]
+  /** 与原生回复图片同序的原始来源信息，不据此推断 AI。 */
+  imageAiSourceTypes?: unknown[]
+  /** 与原生回复图片同序的原始 AI 附加信息，不下载、不据此推断 AI。 */
+  imageAiUrls?: unknown[]
   /** 评论ID */
   cid: string
   /** 回复的评论ID */

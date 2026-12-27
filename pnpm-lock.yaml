@@ -396,6 +396,9 @@ importers:
       echarts:
         specifier: ^6.1.0
         version: 6.1.0
+      fflate:
+        specifier: ^0.8.3
+        version: 0.8.4
       heic-decode:
         specifier: ^2.1.0
         version: 2.1.0

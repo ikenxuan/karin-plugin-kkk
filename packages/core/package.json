@@ -95,6 +95,7 @@
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
     "echarts": "^6.1.0",
+    "fflate": "^0.8.3",
     "heic-decode": "^2.1.0",
     "highlight.js": "^11.13.0",
     "jpeg-js": "^0.4.4",
@@ -130,5 +131,5 @@
     "web": "./lib/web.config.js",
     "ts-web": "./src/web.config.ts"
   },
-  "timestamp": "2026-12-27T18:07:30.686Z"
+  "timestamp": "2026-12-27T22:41:37.506Z"
 }

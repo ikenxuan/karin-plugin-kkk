@@ -40,6 +40,7 @@ import {
   pickChromiumImageUrl,
   resolveDouyinImageTemplateUrl
 } from '@/platform/douyin/content/image'
+import { fetchDouyinMusic } from '@/platform/douyin/content/music'
 import { selectDouyinVideoSource, type dyVideo, buildDouyinPlayUrl } from '@/platform/douyin/content/videoQuality'
 import { fetchDouyinWork } from '@/platform/douyin/content/work'
 import { getDouyinLiveImageSendPolicy, getWorkTypeInfo, getWorkCoverUrl } from '@/platform/douyin/content/workType'
@@ -762,7 +763,7 @@ export class DouYin extends Base {
               VideoSize: mp4size,
               VideoFPS: FPS,
               ImageLength: imagenum,
-              Region: aweme.region,
+              Region: aweme.region ?? '未知',
               suggestWrod: suggest,
               Resolution: selectedVideo ? `${selectedVideo.play_addr.width} x ${selectedVideo.play_addr.height}` : null,
               maxDepth: 6,
@@ -1182,11 +1183,9 @@ export class DouYin extends Base {
       }
       case 'music_work': {
         this.workType = 'music'
-        const MusicData = await this.amagi.douyin.web.music({
-          music_id: data.music_id
-        })
-        // 生成类型里 `music_info` 可空（样本里有一条就是 null），先兜住再往下读
-        const musicInfo = MusicData.data.music_info
+        const musicResult = await fetchDouyinMusic(this.amagi.douyin.web, data.music_id)
+        // 同ID详情原件保留统计/作者，成功缺音频地址时仅从一页作品列表取地址。
+        const musicInfo = musicResult.musicInfo
         if (!musicInfo) {
           await this.e.reply('解析错误！未获取到音乐信息，无法下载', { reply: true })
           return true
@@ -1202,10 +1201,7 @@ export class DouYin extends Base {
         //   }
         //   const search_data = new_UserData.data
         // }
-        if (!musicInfo.play_url) {
-          await this.e.reply('解析错误！该音乐抖音未提供下载链接，无法下载', { reply: true })
-          return true
-        }
+        const audioUrl = musicResult.audioUrl
         const musicAuthor =
           [musicInfo.original_musician_display_name, musicInfo.owner_nickname, musicInfo.author]
             .map((author) => author?.trim())
@@ -1222,13 +1218,13 @@ export class DouYin extends Base {
         img = await Render(this.e, 'douyin/musicinfo', {
           image_url:
             pickChromiumImageUrl(
-              musicInfo.cover_hd.url_list,
+              musicInfo.cover_hd?.url_list,
               musicInfo.cover_large?.url_list,
               musicInfo.cover_medium?.url_list,
               musicInfo.cover_thumb?.url_list
             ) ?? '',
           desc: musicInfo.title,
-          music_id: musicInfo.id.toString(),
+          music_id: musicResult.musicId,
           create_time: Time(0),
           user_count: Number.isFinite(musicInfo.user_count) ? Count(musicInfo.user_count) : '',
           material_use_count: Number.isFinite(musicInfo.material_use_count) ? Count(musicInfo.material_use_count) : '',
@@ -1241,11 +1237,20 @@ export class DouYin extends Base {
           following_count: user?.following_count,
           total_favorited: user?.total_favorited,
           user_shortid: user ? (user.unique_id === '' ? user.short_id : user.unique_id) : '',
-          share_url: musicInfo.play_url.uri,
+          share_url: audioUrl ?? `https://www.douyin.com/music/${musicResult.musicId}`,
           username: musicAuthor
         })
-        await this.e.reply([...img, `\n正在上传 ${musicInfo.title}\n`, ...composerMessage, `music_id: ${musicInfo.id}`])
-        const musicFile = await downloadFile(musicInfo.play_url.uri, {
+        await this.e.reply([
+          ...img,
+          audioUrl ? `\n正在上传 ${musicInfo.title}\n` : `\n${musicInfo.title}\n`,
+          ...composerMessage,
+          `music_id: ${musicResult.musicId}`
+        ])
+        if (!audioUrl) {
+          await this.e.reply('该原声抖音未提供可下载的音频，已发送原声信息', { reply: true })
+          return true
+        }
+        const musicFile = await downloadFile(audioUrl, {
           title: `Douyin_Music_${Date.now()}.mp3`,
           headers: this.headers
         })

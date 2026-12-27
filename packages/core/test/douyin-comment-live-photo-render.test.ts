@@ -16,7 +16,7 @@ const data: DouyinCommentData = {
   Resolution: null,
   share_url: 'https://www.douyin.com/video/1',
   Author: '测试作者',
-  AuthorAvatar: 'https://example.test/avatar.png',
+  AuthorAvatar: 'data:image/svg+xml,%3Csvg%20xmlns="http://www.w3.org/2000/svg"/%3E',
   Statistics: { digg_count: 0, comment_count: 1, share_count: 0, collect_count: 0 },
   CreateTime: 0,
   CommentsData: [

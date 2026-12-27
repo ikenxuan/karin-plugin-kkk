@@ -10,6 +10,7 @@ import { isDark } from '../../../../utils/theme'
 import { DefaultLayout } from '../../../components/DefaultLayout'
 import { QRCodeWithAvatar } from '../../../components/QRCodeWithAvatar'
 import type { PosterProps } from '../../../types/ctx'
+import { hasAiCommentImages } from '../../components/ai'
 import {
   DouyinCommentIcon,
   DouyinFavoriteIcon,
@@ -230,6 +231,16 @@ const CommentImage: React.FC<{
   </div>
 )
 
+/** 数组错位时隐藏对应提示，不让过滤后的图片继承其他图片的标记。 */
+const getAlignedCommentImageFlags = <T,>(images: readonly string[], flags: readonly T[] | undefined): readonly T[] | undefined =>
+  flags?.length === images.length ? flags : undefined
+
+const CommentAiImageHint: React.FC<{ images: string[]; commentFlag: unknown; imageFlags?: unknown[] }> = ({
+  images,
+  commentFlag,
+  imageFlags
+}) => (hasAiCommentImages(images, commentFlag, imageFlags) ? <div className="mb-4 text-3xl text-muted">评论含AI生成图片</div> : null)
+
 const getCommentImageColumns = (depth: number): 1 | 2 | 3 => {
   if (depth >= 5) return 1
   if (depth >= 3) return 2
@@ -244,6 +255,7 @@ const CommentImages: React.FC<{ images: string[]; livePhotos?: boolean[]; depth:
 }) => {
   if (images.length === 0) return null
 
+  const alignedLivePhotos = getAlignedCommentImageFlags(images, livePhotos)
   const singleImage = images.length === 1
   const singleImageClassName = isReply ? 'object-contain w-full h-auto rounded-xl' : 'object-contain w-full h-auto rounded-2xl'
   const singleImageWrapperClassName = isReply ? 'my-4 shadow-sm rounded-xl max-w-150' : 'my-6 shadow-sm rounded-2xl max-w-200'
@@ -254,7 +266,7 @@ const CommentImages: React.FC<{ images: string[]; livePhotos?: boolean[]; depth:
         src={images[0]}
         className={singleImageClassName}
         wrapperClassName={singleImageWrapperClassName}
-        isLivePhoto={livePhotos?.[0] === true}
+        isLivePhoto={alignedLivePhotos?.[0] === true}
       />
     )
   }
@@ -270,7 +282,7 @@ const CommentImages: React.FC<{ images: string[]; livePhotos?: boolean[]; depth:
             src={image}
             className="object-contain w-full h-auto rounded-xl"
             wrapperClassName="my-4 shadow-sm rounded-xl max-w-150"
-            isLivePhoto={livePhotos?.[index] === true}
+            isLivePhoto={alignedLivePhotos?.[index] === true}
           />
         ))}
       </div>
@@ -291,7 +303,7 @@ const CommentImages: React.FC<{ images: string[]; livePhotos?: boolean[]; depth:
           src={image}
           className="object-cover w-full h-full aspect-square rounded-xl"
           wrapperClassName="aspect-square rounded-xl shadow-sm"
-          isLivePhoto={livePhotos?.[index] === true}
+          isLivePhoto={alignedLivePhotos?.[index] === true}
           overlayText={index === maxImages - 1 && overflowCount > 0 ? `+${overflowCount}` : undefined}
         />
       ))}
@@ -373,6 +385,10 @@ const ReplyItemComponent: React.FC<{ reply: ReplyNode; depth?: number; isLast?: 
   const nicknameLength = reply.nickname.length
   const replyToLength = reply.reply_to_username?.length || 0
   const isNicknameLonger = nicknameLength >= replyToLength
+  const replyImages = reply.image_list ?? []
+  const visibleReplyImages = replyImages.filter((image) => Boolean(image))
+  const replyLivePhotos = getAlignedCommentImageFlags(replyImages, reply.imageLivePhotos)
+  const replyAiFlags = getAlignedCommentImageFlags(replyImages, reply.imageAiFlags)
 
   if (reply.hiddenCount) {
     return (
@@ -495,12 +511,19 @@ const ReplyItemComponent: React.FC<{ reply: ReplyNode; depth?: number; isLast?: 
                 </div>
 
                 {reply.image_list && reply.image_list.length > 0 && (
-                  <CommentImages
-                    images={reply.image_list.filter((image) => Boolean(image))}
-                    livePhotos={reply.imageLivePhotos}
-                    depth={depth}
-                    isReply
-                  />
+                  <>
+                    <CommentImages
+                      images={visibleReplyImages}
+                      livePhotos={replyLivePhotos?.filter((_, index) => Boolean(replyImages[index]))}
+                      depth={depth}
+                      isReply
+                    />
+                    <CommentAiImageHint
+                      images={visibleReplyImages}
+                      commentFlag={reply.isAiImage}
+                      imageFlags={replyAiFlags?.filter((_, index) => Boolean(replyImages[index]))}
+                    />
+                  </>
                 )}
               </div>
 
@@ -602,7 +625,10 @@ const CommentItemComponent: React.FC<DouyinCommentData['CommentsData'][number] &
 
             {/* 评论图片 */}
             {commentImages.length > 0 ? (
-              <CommentImages images={commentImages} livePhotos={props.commentImageLivePhotos} depth={0} />
+              <>
+                <CommentImages images={commentImages} livePhotos={props.commentImageLivePhotos} depth={0} />
+                <CommentAiImageHint images={commentImages} commentFlag={props.commentIsAiImage} imageFlags={props.commentImageAiFlags} />
+              </>
             ) : props.sticker ? (
               <CommentImage
                 src={props.sticker}

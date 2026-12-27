@@ -419,7 +419,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     }
     const work = {
       ...videoWork,
-      aweme_id: '7713778196202668709',
+      aweme_id: '1000000000000000001',
       video: {
         ...videoWork.video,
         bit_rate: [
@@ -436,7 +436,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     }
     runtime.web.work.mockResolvedValue(success('douyin.appParseWork', { aweme_detail: work }))
     const { event } = createEvent()
-    const data: DouyinIdData = { type: 'one_work', aweme_id: '7713778196202668709' }
+    const data: DouyinIdData = { type: 'one_work', aweme_id: '1000000000000000001' }
 
     await new DouYin(event, data).DouyinHandler(data)
 
@@ -702,7 +702,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
       success('douyin.appParseWork', {
         aweme_detail: {
           ...videoWork,
-          aweme_id: '7712002071218368953',
+          aweme_id: '1000000000000000002',
           aweme_type: 68,
           is_slides: false,
           preview_title: '贴字图集',
@@ -727,7 +727,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     )
     runtime.processImageUrl.mockImplementation(async (url: string) => url)
     const { event, sendForwardMsg } = createEvent()
-    const data: DouyinIdData = { type: 'one_work', aweme_id: '7712002071218368953' }
+    const data: DouyinIdData = { type: 'one_work', aweme_id: '1000000000000000002' }
 
     expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
 
@@ -766,7 +766,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
       success('douyin.appParseWork', {
         aweme_detail: {
           ...videoWork,
-          aweme_id: '7712002071218368953',
+          aweme_id: '1000000000000000002',
           aweme_type: 68,
           is_slides: false,
           preview_title: '贴字图集',
@@ -784,7 +784,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     runtime.render.mockRejectedValueOnce(new Error('render failed'))
     runtime.processImageUrl.mockImplementation(async (url: string) => url)
     const { event, reply } = createEvent()
-    const data: DouyinIdData = { type: 'one_work', aweme_id: '7712002071218368953' }
+    const data: DouyinIdData = { type: 'one_work', aweme_id: '1000000000000000002' }
 
     expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
 
@@ -800,7 +800,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
       success('douyin.appParseWork', {
         aweme_detail: {
           ...videoWork,
-          aweme_id: '7712002071218368953',
+          aweme_id: '1000000000000000002',
           aweme_type: 68,
           is_slides: false,
           preview_title: '贴字图集',
@@ -825,7 +825,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     )
     runtime.processImageUrl.mockImplementation(async (url: string) => url)
     const { event, sendForwardMsg } = createEvent()
-    const data: DouyinIdData = { type: 'one_work', aweme_id: '7712002071218368953' }
+    const data: DouyinIdData = { type: 'one_work', aweme_id: '1000000000000000002' }
 
     expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
 
@@ -1005,11 +1005,11 @@ describe('抖音主解析消费者的 v7 Web API', () => {
 
   it('使用 music 获取音乐，无详情时仍给出原有提示', async () => {
     const { event, reply } = createEvent()
-    const data: DouyinIdData = { type: 'music_work', music_id: 'music-1' }
+    const data: DouyinIdData = { type: 'music_work', music_id: '12345' }
 
     expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
 
-    expect(runtime.web.music).toHaveBeenCalledWith({ music_id: 'music-1' })
+    expect(runtime.web.music).toHaveBeenCalledWith({ music_id: '12345' })
     expect(reply).toHaveBeenCalledWith('解析错误！未获取到音乐信息，无法下载', { reply: true })
   })
 
@@ -1017,7 +1017,9 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     runtime.web.music.mockResolvedValue(
       success('douyin.musicInfo', {
         music_info: {
-          id: 12345,
+          id: '1000000000000000003',
+          id_str: '1000000000000000003',
+          mid: '1000000000000000003',
           title: 'We Never choose',
           author: '阿峰',
           owner_nickname: '',
@@ -1033,7 +1035,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     )
     runtime.downloadFile.mockResolvedValue({ filepath: 'D:/test/music.mp3' })
     const { event, reply } = createEvent()
-    const data: DouyinIdData = { type: 'music_work', music_id: '7699184595854035775' }
+    const data: DouyinIdData = { type: 'music_work', music_id: '1000000000000000003' }
     const audioBytes = Buffer.from('test audio bytes')
     const readFileSync = vi.spyOn(fs, 'readFileSync').mockReturnValue(audioBytes)
 
@@ -1044,7 +1046,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     }
 
     const audio = `base64://${audioBytes.toString('base64')}`
-    expect(runtime.web.music).toHaveBeenCalledWith({ music_id: '7699184595854035775' })
+    expect(runtime.web.music).toHaveBeenCalledWith({ music_id: '1000000000000000003' })
     expect(runtime.web.userProfile).not.toHaveBeenCalled()
     expect(runtime.render).toHaveBeenCalledWith(
       event,

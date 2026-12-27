@@ -7,6 +7,8 @@ import { Common, Render, Root } from '@/module'
 import { initAllDatabases } from '@/module/db'
 import { Config } from '@/module/utils/config/Config'
 import { logger } from '@/module/utils/runtime/logger'
+import { configurePublicationDataDirectory } from '@/platform/douyin/publication'
+import { syncPublicationResources } from '@/platform/douyin/publication/update'
 import { initializeDouyinShareCommandPatterns } from '@/platform/douyin/share/shareCommand'
 
 import { isSemverGreater } from './module/utils/release/semver'
@@ -79,6 +81,16 @@ mkdirSync(`${karinPathBase}/${Root.pluginName}/data`)
 mkdirSync(Common.tempDri.default)
 mkdirSync(Common.tempDri.images)
 mkdirSync(Common.tempDri.video)
+
+if (Config.douyin.switch) {
+  void syncPublicationResources({ dataDirectory: `${karinPathBase}/${Root.pluginName}/data/douyin-publication` })
+    .then(({ activeDirectory, status }) => {
+      configurePublicationDataDirectory(activeDirectory)
+      if (status === 'updated') logger.info('[抖音属地] 地名数据已补齐')
+      if (status === 'fallback') logger.warn('[抖音属地] 更新失败，继续使用上次完整的地名数据')
+    })
+    .catch((error) => logger.warn('[抖音属地] 暂时只显示作品原始属地，下次启动时重试', error))
+}
 
 if (Config.douyin.switch && Config.laboratory?.douyinApp?.commandParse) {
   void initializeDouyinShareCommandPatterns(Config.laboratory.douyinApp.signUrl)

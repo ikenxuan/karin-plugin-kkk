@@ -11,11 +11,12 @@ export default defineConfig({
     conditions: ['node', 'import', 'module'],
     alias: {
       '@': path.resolve(root, 'src'),
+      '@template': path.resolve(root, 'ktr'),
       '@ikenxuan/amagi': path.resolve(root, '../amagi/packages/core/src/index.ts'),
       amagi: path.resolve(root, '../amagi/packages/core/src')
     }
   },
   test: {
-    include: ['test/**/*.test.ts']
+    include: ['test/**/*.test.{ts,tsx}']
   }
 })

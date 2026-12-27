@@ -8,6 +8,8 @@ import type {
   DouyinVideoWorkResponse
 } from '@ikenxuan/amagi'
 
+import type { DouyinWorkPublication } from './publication'
+
 /** 普通 Web 的完整媒体结构；移动 Web 的可选字段在获取边界补齐。 */
 type AwemeDetail = Extract<NonNullable<DouyinVideoWorkResponse['aweme_detail']>, { video: { bit_rate: unknown[] } }>
 type DouyinAppParseAwemeDetail = DouyinAppParseWorkResponseSuccess['aweme_detail']
@@ -181,7 +183,34 @@ export interface DouyinWorkDetailData {
       words?: Array<{ word?: string }>
     }>
   }
+  /** 作品级 AIGC 原始标记；只有明确 true 用于作品提示，不继承评论字段。 */
+  is_aigc_media?: boolean | null
+  /** 作品原始平台标签，结构未确认时保持未知，不根据正文猜测。 */
+  hybrid_label?: unknown
+  label_top_text?: unknown
+  cover_labels?: unknown
+  video_labels?: unknown
+  item_aigc_follow_shot?: number | null
+  /** 平台作品提示或作者声明的原始节点；不借作者/评论同名字段。 */
+  risk_infos?: {
+    content?: string | null
+    type?: number | null
+    warn?: boolean | null
+    warn_level?: number | null
+    risk_sink?: boolean | null
+    vote?: boolean | null
+    icon_url?: string | null
+  } | null
+  /** 兼容已有作品顶层 IP 文本；不使用作者资料回填。 */
   ip_location?: string
+  /** 作品 IP 属地原始文本，空字段不转换成作者 IP。 */
+  ip_attribution?: string | null
+  /** 作品原始发布地代码；转换逻辑在 publication 模块。 */
+  city?: string | number | null
+  /** 作品原始国家／地区代码，不是请求 region。 */
+  region?: string | null
+  /** 插件附加的发布时间／属地／发布地视图，与原字段分离。 */
+  publication?: DouyinWorkPublication
   article_info?: {
     article_title: string
     article_content: string

@@ -155,6 +155,10 @@ export const DouyinFavoriteList: React.FC<PosterProps<DouyinFavoriteListData>> =
               </div>
               <div className="px-6 py-3 bg-surface/80 backdrop-blur-md rounded-full text-muted font-medium text-lg shrink-0">
                 发布于 {props.data.create_time.split(' ')[0]}
+                {props.data.ip_location && <span className="block max-w-80 break-words">IP属地：{props.data.ip_location}</span>}
+                {props.data.publish_location && <span className="block max-w-80 break-words">发布地：{props.data.publish_location}</span>}
+                {props.data.ai_label === '作品含 AI 生成内容' && <span className="block max-w-80 break-words">{props.data.ai_label}</span>}
+                {props.data.author_declaration && <span className="block max-w-80 break-words">{props.data.author_declaration}</span>}
               </div>
             </div>
 
