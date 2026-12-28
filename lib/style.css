@@ -18489,7 +18489,15 @@
     text-wrap: pretty;
   }
 
-  .\[overflow-wrap\:anywhere\], .wrap-anywhere {
+  .\[overflow-wrap\:anywhere\] {
+    overflow-wrap: anywhere;
+  }
+
+  .break-words {
+    overflow-wrap: break-word;
+  }
+
+  .wrap-anywhere {
     overflow-wrap: anywhere;
   }
 
