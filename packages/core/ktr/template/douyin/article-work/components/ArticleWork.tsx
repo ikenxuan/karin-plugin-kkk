@@ -1,7 +1,7 @@
 import { setUnicodeEmojiSrcResolver, splitUnicodeEmoji } from '@kkk/richtext'
 import { UserPlusIcon, UsersThreeIcon } from '@phosphor-icons/react'
 import { format } from 'date-fns'
-import { BookOpenText, Clock3, Hash } from 'lucide-react'
+import { BookOpenText, Clock3, Hash, MapPin } from 'lucide-react'
 import React from 'react'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 
@@ -148,6 +148,20 @@ const DouyinArticleMeta: React.FC<PosterProps<DouyinArticleWorkData> & { onCover
       <Clock3 size={28} />
       <span className="select-text">{data.create_time}</span>
     </span>
+    {data.ip_location && (
+      <span className="inline-flex items-center gap-2">
+        <MapPin size={28} />
+        <span>IP属地：{data.ip_location}</span>
+      </span>
+    )}
+    {data.publish_location && (
+      <span className="inline-flex items-center gap-2">
+        <MapPin size={28} />
+        <span>发布地：{data.publish_location}</span>
+      </span>
+    )}
+    {data.ai_label === '作品含 AI 生成内容' && <span className="select-text">{data.ai_label}</span>}
+    {data.author_declaration && <span className="select-text">{data.author_declaration}</span>}
     <span className="inline-flex items-center gap-2">
       <BookOpenText size={28} />
       阅读 {data.read_time} 分钟

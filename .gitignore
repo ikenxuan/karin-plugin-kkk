@@ -34,6 +34,10 @@ packages/next-web/
 .agents/*
 !.agents/skills/
 .claude/
+.omc/
+
+# 抖音地名数据在启动时下载并生成，不随插件发布
+data/douyin-publication/
 
 # ktr 框架产物缓存
 packages/core/.ktr/

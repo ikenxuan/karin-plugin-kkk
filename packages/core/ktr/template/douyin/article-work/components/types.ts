@@ -42,6 +42,14 @@ export interface DouyinArticleWorkData {
   share: string
   /** 创建时间 */
   create_time: string
+  /** 作品 IP 属地，不是作者 IP */
+  ip_location?: string
+  /** 插件离线换算的作品发布地 */
+  publish_location?: string
+  /** 平台作品AI提示，与作者声明独立，不借评论标记。 */
+  ai_label?: '作品含 AI 生成内容'
+  /** 作者在作品上的声明原文，不把声明字段视为AI事实。 */
+  author_declaration?: string
   /** 用户头像URL */
   avater_url: string
   /** 用户名 */

@@ -91,6 +91,10 @@ type DouyinReplyCommentItem = NonNullable<DouyinCommentItem['replyComment']>[num
 export interface DouyinCommentImageMedia {
   imageUrl: string
   liveVideoUrl?: string
+  /** 原始逐图 AI 字段，仅明确 true 用于展示，未知类型保留。 */
+  isAiImage?: unknown
+  aiSourceType?: unknown
+  aiUrl?: unknown
 }
 
 const asRecord = (value: unknown): Record<string, any> | undefined =>
@@ -123,7 +127,15 @@ const getCommentImageMedia = (imageList: unknown): DouyinCommentImageMedia[] => 
     const liveVideo = asRecord(image.live_video)
     const video = asRecord(image.video)
     const liveVideoUrl = firstUrl(liveVideo?.url_list, asRecord(liveVideo?.play_addr)?.url_list, asRecord(video?.play_addr_h264)?.url_list)
-    return [{ imageUrl, ...(liveVideoUrl ? { liveVideoUrl } : {}) }]
+    return [
+      {
+        imageUrl,
+        ...(liveVideoUrl ? { liveVideoUrl } : {}),
+        isAiImage: image.is_ai_image,
+        aiSourceType: image.ai_source_type,
+        aiUrl: image.ai_url
+      }
+    ]
   })
 }
 
@@ -298,20 +310,14 @@ const processCommentImage = async (imageUrl: string | null): Promise<string | nu
   return await processDouyinImageUrl(imageUrl)
 }
 
-type ProcessedDouyinCommentImage = {
-  imageUrl: string
-  liveVideoUrl?: string
+type ProcessedDouyinCommentImage = DouyinCommentImageMedia & {
   isLivePhoto: boolean
 }
 
 const processCommentImageMedia = async (media: DouyinCommentImageMedia[]): Promise<ProcessedDouyinCommentImage[]> => {
-  const processed = await Promise.all(
-    media.map(async ({ imageUrl, liveVideoUrl }) => ({ imageUrl: await processCommentImage(imageUrl), liveVideoUrl }))
-  )
+  const processed = await Promise.all(media.map(async (item) => ({ ...item, imageUrl: await processCommentImage(item.imageUrl) })))
 
-  return processed.flatMap(({ imageUrl, liveVideoUrl }) =>
-    imageUrl ? [{ imageUrl, liveVideoUrl, isLivePhoto: Boolean(liveVideoUrl) }] : []
-  )
+  return processed.flatMap((item) => (item.imageUrl ? [{ ...item, imageUrl: item.imageUrl, isLivePhoto: Boolean(item.liveVideoUrl) }] : []))
 }
 
 const downloadCommentImage = async (url: string, filepath: string, title: string): Promise<string> => {
@@ -426,7 +432,7 @@ export const douyinComments = async (
     const searchTokens = extractSearchTokens(textExtra, text)
     const richText = await buildDouyinRichText(text, emojidata, userintextlongid, searchTokens)
 
-    // 逐张处理图片，并保持 Live Photo 标记与成功处理的图片顺序一致。
+    // 逐张处理图片，并保持 AI 字段、Live Photo 标记与成功处理的图片顺序一致。
     const processedCommentImageMedia = await processCommentImageMedia(commentImageMedia)
     const processedImageUrls = processedCommentImageMedia.map(({ imageUrl }) => imageUrl)
     const commentImageLivePhotos = processedCommentImageMedia.some(({ isLivePhoto }) => isLivePhoto)
@@ -470,9 +476,18 @@ export const douyinComments = async (
 
         let replyImageList: string[] | null = null
         let replyImageLivePhotos: boolean[] | undefined
+        let replyImageAiMetadata: Pick<DouyinReplyCommentItem, 'isAiImage' | 'imageAiFlags' | 'imageAiSourceTypes' | 'imageAiUrls'> = {}
         if (replyImageMedia.length > 0) {
           const processedReplyImageMedia = await processCommentImageMedia(replyImageMedia)
           replyImageList = processedReplyImageMedia.map(({ imageUrl }) => imageUrl)
+          if (processedReplyImageMedia.length > 0) {
+            replyImageAiMetadata = {
+              isAiImage: asRecord(replyItem)?.is_ai_image,
+              imageAiFlags: processedReplyImageMedia.map(({ isAiImage }) => isAiImage),
+              imageAiSourceTypes: processedReplyImageMedia.map(({ aiSourceType }) => aiSourceType),
+              imageAiUrls: processedReplyImageMedia.map(({ aiUrl }) => aiUrl)
+            }
+          }
           if (processedReplyImageMedia.some(({ isLivePhoto }) => isLivePhoto)) {
             replyImageLivePhotos = processedReplyImageMedia.map(({ isLivePhoto }) => isLivePhoto)
           }
@@ -499,6 +514,7 @@ export const douyinComments = async (
           label_text: replyItem.label_text,
           image_list: replyImageList,
           ...(replyImageLivePhotos ? { imageLivePhotos: replyImageLivePhotos } : {}),
+          ...replyImageAiMetadata,
           cid: replyItem.cid,
           reply_to_reply_id: replyItem.reply_to_reply_id,
           reply_to_username: replyItem.reply_to_username
@@ -520,6 +536,14 @@ export const douyinComments = async (
       commentimage: processedImageUrl ?? undefined,
       commentimages: processedImageUrls.length > 0 ? processedImageUrls : undefined,
       ...(commentImageLivePhotos ? { commentImageLivePhotos } : {}),
+      ...(processedCommentImageMedia.length > 0
+        ? {
+            commentIsAiImage: asRecord(comment)?.is_ai_image,
+            commentImageAiFlags: processedCommentImageMedia.map(({ isAiImage }) => isAiImage),
+            commentImageAiSourceTypes: processedCommentImageMedia.map(({ aiSourceType }) => aiSourceType),
+            commentImageAiUrls: processedCommentImageMedia.map(({ aiUrl }) => aiUrl)
+          }
+        : {}),
       label_type,
       sticker: sticker ?? undefined,
       status_label: status_label ?? undefined,

@@ -38,27 +38,27 @@ describe('getDouyinID 合集链接', () => {
 
   it('短剧分享链 302 到 playlet 详情页时识别为合集', async () => {
     runtime.responseUrl =
-      'https://www.iesdouyin.com/share/playlet/detail/7663512469906425856/?schema_type=43&object_id=7663512469906425856&from_ssr=1'
-    const result = await getDouyinID(event, 'https://v.douyin.com/eP5y7KTbTik/', false)
-    expect(result).toEqual({ type: 'mix_work', mix_id: '7663512469906425856' })
+      'https://www.iesdouyin.com/share/playlet/detail/1000000000000000004/?schema_type=43&object_id=1000000000000000004&from_ssr=1'
+    const result = await getDouyinID(event, 'https://v.douyin.com/MockPlaylet/', false)
+    expect(result).toEqual({ type: 'mix_work', mix_id: '1000000000000000004' })
   })
 
   it('普通合集分享链停在 mix 详情页时识别为合集', async () => {
     runtime.responseUrl =
-      'https://www.iesdouyin.com/share/mix/detail/7620377442435205166/?schema_type=24&object_id=7620377442435205166&from_ssr=1'
-    const result = await getDouyinID(event, 'https://v.douyin.com/Wi6LGYcb0RA/', false)
-    expect(result).toEqual({ type: 'mix_work', mix_id: '7620377442435205166' })
+      'https://www.iesdouyin.com/share/mix/detail/1000000000000000005/?schema_type=24&object_id=1000000000000000005&from_ssr=1'
+    const result = await getDouyinID(event, 'https://v.douyin.com/MockMixLink/', false)
+    expect(result).toEqual({ type: 'mix_work', mix_id: '1000000000000000005' })
   })
 
   it('普通合集分享链再跳到网页版 collection 页时识别为合集', async () => {
-    runtime.responseUrl = 'https://www.douyin.com/collection/7620377442435205166?previous_page=app_code_link'
-    const result = await getDouyinID(event, 'https://v.douyin.com/Wi6LGYcb0RA/', false)
-    expect(result).toEqual({ type: 'mix_work', mix_id: '7620377442435205166' })
+    runtime.responseUrl = 'https://www.douyin.com/collection/1000000000000000005?previous_page=app_code_link'
+    const result = await getDouyinID(event, 'https://v.douyin.com/MockMixLink/', false)
+    expect(result).toEqual({ type: 'mix_work', mix_id: '1000000000000000005' })
   })
 
   it('普通视频分享链仍走单作品', async () => {
-    runtime.responseUrl = 'https://www.iesdouyin.com/share/video/7663512456496565504/?region=CN'
+    runtime.responseUrl = 'https://www.iesdouyin.com/share/video/1000000000000000006/?region=CN'
     const result = await getDouyinID(event, 'https://v.douyin.com/abc/', false)
-    expect(result).toEqual({ type: 'one_work', aweme_id: '7663512456496565504' })
+    expect(result).toEqual({ type: 'one_work', aweme_id: '1000000000000000006' })
   })
 })

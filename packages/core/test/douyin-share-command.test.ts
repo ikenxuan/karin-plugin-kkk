@@ -188,10 +188,10 @@ describe('resolveDouyinShareCommand with an APK pattern match', () => {
     const command = extractDouyinShareCommand('share ^^eujdFxINxb9^^', [tokenPattern])
     douyinAppApi.shareCarrierParse.mockResolvedValue({
       success: true,
-      data: { status_code: 0, data: { schema: 'aweme://aweme/detail/?item_id=7712002071218368953' } }
+      data: { status_code: 0, data: { schema: 'aweme://aweme/detail/?item_id=1000000000000000002' } }
     })
 
-    await expect(resolveDouyinShareCommand(command)).resolves.toBe('7712002071218368953')
+    await expect(resolveDouyinShareCommand(command)).resolves.toBe('1000000000000000002')
     expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledExactlyOnceWith({ code_info: 'eujdFxINxb9' })
     expect(getAppCommandTrans).not.toHaveBeenCalled()
   })
@@ -200,10 +200,10 @@ describe('resolveDouyinShareCommand with an APK pattern match', () => {
     const input = '  ︽︽PXegNo5oouy3c9※※  '
     douyinAppApi.shareCarrierParse.mockResolvedValue({
       success: true,
-      data: { status_code: 0, data: { schema: 'aweme://aweme/detail/?item_id=7712002071218368953' } }
+      data: { status_code: 0, data: { schema: 'aweme://aweme/detail/?item_id=1000000000000000002' } }
     })
 
-    await expect(resolveDouyinShareCommand(input)).resolves.toBe('7712002071218368953')
+    await expect(resolveDouyinShareCommand(input)).resolves.toBe('1000000000000000002')
     expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledExactlyOnceWith({ code_info: input })
   })
 

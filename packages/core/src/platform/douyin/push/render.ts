@@ -8,7 +8,7 @@ import {
   type RichTextDocument,
   type RichTextNode
 } from '@kkk/richtext'
-import { format, fromUnixTime } from 'date-fns'
+import { getDouyinAuthorDeclaration, getDouyinWorkAiLabel } from '@template/template/douyin/components/work-notice'
 import type { ImageElement, Message } from 'node-karin'
 
 import { douyinWebApi } from '@/module/utils/amagi/client'
@@ -19,6 +19,7 @@ import { type dyVideo, formatDouyinQualityLabel } from '@/platform/douyin/conten
 import type { DouyinAwemeImage, DouyinLiveDetailData, DouyinTextExtra, DouyinWorkDetailData } from '@/platform/douyin/types'
 
 import { DouyinWorkMainType, type DouyinWorkTypeInfo, getWorkTypeInfo } from '../content/workType'
+import { resolveDouyinWorkPublication } from '../publication'
 
 /** 作品作者或订阅者用户对象（aweme author 与用户主页 user 的联合） */
 type DouyinUserLike = DouyinWorkDetailData['author'] | DouyinUserProfileResponse['user']
@@ -386,19 +387,6 @@ function appendTextSegments(text: string, target: RichTextNode[]) {
 }
 
 /**
- * 提取博主 IP 属地
- * @param Detail_Data - 作品详情数据
- * @returns IP 属地文本（如 "重庆"），不存在时返回 undefined
- */
-function extractIpLocation(Detail_Data: DouyinWorkDetailData): string | undefined {
-  let raw: string | undefined = Detail_Data.user_info?.data?.user?.ip_location
-  if (!raw) raw = Detail_Data.ip_location
-  if (!raw || typeof raw !== 'string') return undefined
-  const label = raw.replace(/^IP属地[：:]?\s*/, '').trim()
-  return label || undefined
-}
-
-/**
  * 从 suggest_words 中随机选择一条热点词
  * @param Detail_Data - 作品详情数据
  * @returns `{ hint_text, word }` 或 undefined
@@ -534,12 +522,13 @@ function getDefaultPushLabel(workTypeInfo: DouyinWorkTypeInfo): string {
  * @param options - 渲染参数
  * @returns 渲染后的图片元素数组
  */
-export async function renderWorkImage(options: RenderWorkImageOptions): Promise<ImageElement[]> {
+export const renderWorkImage = async (options: RenderWorkImageOptions): Promise<ImageElement[]> => {
   const { e, Detail_Data, create_time, shareLink, videoSource } = options
   const workTypeInfo = getWorkTypeInfo(Detail_Data)
   const dynamicTypeLabel = options.dynamicTypeLabel ?? getDefaultPushLabel(workTypeInfo)
   const coverUrl = await resolveDouyinWorkCoverUrl(workTypeInfo, Detail_Data)
-  const formatTime = format(fromUnixTime(create_time), 'yyyy-MM-dd HH:mm')
+  const publication = resolveDouyinWorkPublication(Detail_Data)
+  const formatTime = publication.create_time_text ?? '发布时间未知'
   const user = Detail_Data.user_info?.user ?? Detail_Data.author
   if (!user) return []
   const userDouyinId = douyinId(user)
@@ -565,6 +554,10 @@ export async function renderWorkImage(options: RenderWorkImageOptions): Promise<
         shouchang: Count(Detail_Data.statistics.collect_count),
         share: Count(Detail_Data.statistics.share_count),
         create_time: formatTime,
+        ip_location: publication.ip_location ?? undefined,
+        publish_location: publication.publish_location ?? undefined,
+        ai_label: getDouyinWorkAiLabel(Detail_Data),
+        author_declaration: getDouyinAuthorDeclaration(Detail_Data),
         avater_url: avatarUrl,
         username: authorNickname,
         抖音号: userDouyinId,
@@ -584,7 +577,11 @@ export async function renderWorkImage(options: RenderWorkImageOptions): Promise<
         image_url: coverUrl,
         title,
         desc: emptyDesc,
-        ip_location: extractIpLocation(Detail_Data),
+        ip_location: publication.ip_location ?? undefined,
+        publish_location: publication.publish_location ?? undefined,
+        ai_label: getDouyinWorkAiLabel(Detail_Data),
+        author_declaration: getDouyinAuthorDeclaration(Detail_Data),
+        create_time_text: publication.create_time_text ?? '发布时间未知',
         suggest_word: extractSuggestWord(Detail_Data),
         music: buildMusicInfo(Detail_Data.music),
         duration: Detail_Data.duration,
@@ -633,7 +630,11 @@ export async function renderWorkImage(options: RenderWorkImageOptions): Promise<
         image_list: buildImageList(Detail_Data.images, cover),
         title,
         desc: richDesc,
-        ip_location: extractIpLocation(Detail_Data),
+        ip_location: publication.ip_location ?? undefined,
+        publish_location: publication.publish_location ?? undefined,
+        ai_label: getDouyinWorkAiLabel(Detail_Data),
+        author_declaration: getDouyinAuthorDeclaration(Detail_Data),
+        create_time_text: publication.create_time_text ?? '发布时间未知',
         suggest_word: extractSuggestWord(Detail_Data),
         music: buildMusicInfo(Detail_Data.music),
         dianzan: Count(Detail_Data.statistics.digg_count),
@@ -678,8 +679,9 @@ export interface RenderFavoriteRecommendOptions {
  * @param options - 渲染参数
  * @returns 渲染后的图片元素数组
  */
-export async function renderFavoriteImage(options: RenderFavoriteRecommendOptions): Promise<ImageElement[]> {
-  const { e, Detail_Data, create_time, shareLink, remark } = options
+export const renderFavoriteImage = async (options: RenderFavoriteRecommendOptions): Promise<ImageElement[]> => {
+  const { e, Detail_Data, shareLink, remark } = options
+  const publication = resolveDouyinWorkPublication(Detail_Data)
   const workTypeInfo = getWorkTypeInfo(Detail_Data)
   const coverUrl = await resolveDouyinWorkCoverUrl(workTypeInfo, Detail_Data)
   const authorUserInfo = Detail_Data.author_user_info
@@ -693,7 +695,11 @@ export async function renderFavoriteImage(options: RenderFavoriteRecommendOption
     share: Count(Detail_Data.statistics.share_count),
     shouchang: Count(Detail_Data.statistics.collect_count),
     tuijian: Count(Detail_Data.statistics.recommend_count),
-    create_time: format(fromUnixTime(create_time), 'yyyy-MM-dd HH:mm'),
+    create_time: publication.create_time_text ?? '发布时间未知',
+    ip_location: publication.ip_location ?? undefined,
+    publish_location: publication.publish_location ?? undefined,
+    ai_label: getDouyinWorkAiLabel(Detail_Data),
+    author_declaration: getDouyinAuthorDeclaration(Detail_Data),
     liker_username: remark,
     liker_avatar: getUserAvatar(subscriberUser),
     liker_douyin_id: douyinId(subscriberUser),
@@ -710,8 +716,9 @@ export async function renderFavoriteImage(options: RenderFavoriteRecommendOption
  * @param options - 渲染参数
  * @returns 渲染后的图片元素数组
  */
-export async function renderRecommendImage(options: RenderFavoriteRecommendOptions): Promise<ImageElement[]> {
-  const { e, Detail_Data, create_time, shareLink, remark } = options
+export const renderRecommendImage = async (options: RenderFavoriteRecommendOptions): Promise<ImageElement[]> => {
+  const { e, Detail_Data, shareLink, remark } = options
+  const publication = resolveDouyinWorkPublication(Detail_Data)
   const workTypeInfo = getWorkTypeInfo(Detail_Data)
   const coverUrl = await resolveDouyinWorkCoverUrl(workTypeInfo, Detail_Data)
   const authorUserInfo = Detail_Data.author_user_info
@@ -725,7 +732,11 @@ export async function renderRecommendImage(options: RenderFavoriteRecommendOptio
     share: Count(Detail_Data.statistics.share_count),
     shouchang: Count(Detail_Data.statistics.collect_count),
     tuijian: Count(Detail_Data.statistics.recommend_count),
-    create_time: format(fromUnixTime(create_time), 'yyyy-MM-dd HH:mm'),
+    create_time: publication.create_time_text ?? '发布时间未知',
+    ip_location: publication.ip_location ?? undefined,
+    publish_location: publication.publish_location ?? undefined,
+    ai_label: getDouyinWorkAiLabel(Detail_Data),
+    author_declaration: getDouyinAuthorDeclaration(Detail_Data),
     recommender_username: remark,
     recommender_avatar: getUserAvatar(recommenderUser),
     recommender_douyin_id: douyinId(recommenderUser),

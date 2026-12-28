@@ -70,11 +70,12 @@ const DouyinDiffuseBackground: React.FC<PosterProps<DouyinVideoWorkData>> = ({ d
 )
 
 const DouyinPosterHeader: React.FC<PosterProps<DouyinVideoWorkData>> = ({ data, ctx }) => {
-  const { avater_url, username, create_time, ip_location } = data
-  const publishTime = formatDistanceToNow(fromUnixTime(create_time), {
-    addSuffix: true,
-    locale: zhCN
-  })
+  const { avater_url, username, create_time, ip_location, publish_location } = data
+  const publishTime =
+    data.create_time_text ??
+    (Number.isSafeInteger(create_time) && create_time > 0 && create_time < 253402300800
+      ? formatDistanceToNow(fromUnixTime(create_time), { addSuffix: true, locale: zhCN })
+      : '发布时间未知')
 
   return (
     <header className="flex items-start justify-between gap-14">
@@ -96,10 +97,18 @@ const DouyinPosterHeader: React.FC<PosterProps<DouyinVideoWorkData>> = ({ data, 
             {ip_location && (
               <span className="inline-flex items-center gap-2">
                 <MapPinIcon size={30} weight="fill" />
-                <span className="select-text">{ip_location}</span>
+                <span className="select-text">IP属地：{ip_location}</span>
+              </span>
+            )}
+            {publish_location && (
+              <span className="inline-flex items-center gap-2">
+                <MapPinIcon size={30} weight="fill" />
+                <span className="select-text">发布地：{publish_location}</span>
               </span>
             )}
           </div>
+          {data.ai_label === '作品含 AI 生成内容' && <div className="mt-3 text-[30px] text-muted">{data.ai_label}</div>}
+          {data.author_declaration && <div className="mt-3 text-[30px] text-muted">{data.author_declaration}</div>}
         </div>
       </div>
       <img

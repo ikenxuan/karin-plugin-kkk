@@ -4,7 +4,7 @@ const runtime = vi.hoisted(() => ({
   requests: [] as Array<{ url: string; timeout?: number; proxy: unknown; headers: Record<string, unknown>; body?: unknown }>,
   bilibiliCode: 0,
   appEmptyResponse: false,
-  douyinResponse: undefined as ((url: URL) => { data: unknown; status?: number }) | undefined,
+  douyinResponse: undefined as ((url: URL, mobile: boolean) => { data: unknown; status?: number }) | undefined,
   config: {
     amagi: {
       timeout: 12345,
@@ -51,7 +51,8 @@ vi.mock('@ikenxuan/amagi', async (importOriginal) => {
     const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
     runtime.requests.push({ url: config.url!, timeout: config.timeout, proxy: config.proxy, headers: config.headers.toJSON(), body })
     const url = new URL(config.url!)
-    const override = url.hostname !== 'signer.test' ? runtime.douyinResponse?.(url) : undefined
+    const mobile = String(config.headers.get('User-Agent')).includes('Mobile')
+    const override = url.hostname !== 'signer.test' ? runtime.douyinResponse?.(url, mobile) : undefined
     const data = override
       ? override.data
       : url.hostname === 'signer.test'
@@ -67,11 +68,11 @@ vi.mock('@ikenxuan/amagi', async (importOriginal) => {
         : url.pathname === '/aweme/v2/platform/share/command/trans/'
           ? runtime.appEmptyResponse
             ? ''
-            : '{"status_code":0,"extra_info":{"object_id":7708975648740093055}}'
+            : '{"status_code":0,"extra_info":{"object_id":1000000000000000001}}'
           : url.pathname === '/aweme/share/carrier/parse/'
             ? runtime.appEmptyResponse
               ? ''
-              : '{"status_code":0,"data":{"schema":"aweme://aweme/detail/?item_id=7708975648740093055"}}'
+              : '{"status_code":0,"data":{"schema":"aweme://aweme/detail/?item_id=1000000000000000001"}}'
             : { code: runtime.bilibiliCode, message: runtime.bilibiliCode === 0 ? '0' : '账号未登录', data: { isLogin: true } }
     return { status: override?.status ?? 200, statusText: 'OK', headers: {}, config, data }
   }
@@ -129,7 +130,7 @@ describe('默认工厂的真实 SDK 请求回归', () => {
     expect(douyinAppApi.guest).toBe(getAmagiClient().douyin.app.guest)
     const result = await douyinAppApi.commandTrans({ command: 'abc123' })
     expect(result.success).toBe(true)
-    expect(result.data?.extra_info?.object_id).toBe('7708975648740093055')
+    expect(result.data?.extra_info?.object_id).toBe('1000000000000000001')
     expect(runtime.requests).toHaveLength(3)
     const [signing, platform] = runtime.requests.slice(1)
     for (const request of [signing, platform]) {
@@ -181,7 +182,7 @@ describe('默认工厂的真实 SDK 请求回归', () => {
 })
 
 describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
-  const awemeId = '7712002071218368953'
+  const awemeId = '1000000000000000002'
   const address = {
     uri: 'video-source',
     url_list: ['https://media.example.test/video.mp4'],
@@ -210,30 +211,33 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
   })
 
   it('移动 Web 扩展详情与桌面 Web 完整码率合并后，仍选出相同视频源', async () => {
-    runtime.douyinResponse = (url) => ({
+    runtime.douyinResponse = (_, mobile) => ({
       data: {
         status_code: 0,
-        aweme_detail:
-          url.searchParams.get('aid') === '1128'
-            ? { ...work, ip_attribution: '上海', is_story: 1, video: { duration: 1000, play_addr: address } }
-            : work
+        aweme_detail: mobile ? { ...work, ip_attribution: '上海', is_story: 1, video: { duration: 1000, play_addr: address } } : work
       }
     })
 
     const result = await fetchDouyinWork(api(), awemeId, { preferMobile: true, appFallback: true })
-    expect(result.data.aweme_detail).toMatchObject({ is_story: 1, ip_location: '上海' })
+    expect(result.data.aweme_detail).toMatchObject({
+      is_story: 1,
+      ip_attribution: '上海',
+      publication: { ip_location: '上海' }
+    })
     expect(selectDouyinVideoSource(result.data.aweme_detail.video!, '1080p')?.play_addr.url_list).toEqual(address.url_list)
     expect(platformRequests().map(({ url }) => new URL(url).pathname)).toEqual([
       '/aweme/v1/web/aweme/detail/',
       '/aweme/v1/web/aweme/detail/'
     ])
+    expect(platformRequests().map(({ url }) => new URL(url).searchParams.get('aid'))).toEqual(['6383', '6383'])
     expect(runtime.requests[0].headers['User-Agent']).toContain('Mobile')
+    expect(runtime.requests[1].headers['User-Agent']).not.toContain('Mobile')
     noSigner()
   })
 
   it('移动 Web 遇到来源限制时，用普通 Web 确认同一作品', async () => {
-    runtime.douyinResponse = (url) =>
-      url.searchParams.get('aid') === '1128'
+    runtime.douyinResponse = (_, mobile) =>
+      mobile
         ? { data: { status_code: 0, filter_detail: { filter_reason: 'base_charge_limit_source' } } }
         : { data: { status_code: 0, aweme_detail: work } }
 
@@ -257,15 +261,12 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
   })
 
   it('桌面 Web 缺少播放地址时保留移动 Web 的可播主地址', async () => {
-    runtime.douyinResponse = (url) => ({
+    runtime.douyinResponse = (_, mobile) => ({
       data: {
         status_code: 0,
         aweme_detail: {
           ...work,
-          video:
-            url.searchParams.get('aid') === '1128'
-              ? { duration: 1000, play_addr: address }
-              : { duration: 1000, bit_rate: [], play_addr: { uri: '', url_list: [] } }
+          video: mobile ? { duration: 1000, play_addr: address } : { duration: 1000, bit_rate: [], play_addr: { uri: '', url_list: [] } }
         }
       }
     })
@@ -339,7 +340,7 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
   })
 
   it('移动 Web 封面和桌面 Web 正文一起交付文章消费', async () => {
-    runtime.douyinResponse = (url) => ({
+    runtime.douyinResponse = (_, mobile) => ({
       data: {
         status_code: 0,
         aweme_detail: {
@@ -347,9 +348,9 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
           aweme_type: 163,
           article_info: {
             article_title: '文章',
-            article_content: url.searchParams.get('aid') === '1128' ? '{}' : '{"markdown":"完整正文"}',
+            article_content: mobile ? '{}' : '{"markdown":"完整正文"}',
             fe_data: JSON.stringify({
-              head_poster_list: { url_list: [url.searchParams.get('aid') === '1128' ? 'mobile-cover' : 'desktop-cover'] }
+              head_poster_list: { url_list: [mobile ? 'mobile-cover' : 'desktop-cover'] }
             })
           }
         }
@@ -362,7 +363,7 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
     noSigner()
   })
 
-  it.each([null, { ...work, aweme_id: '7712002071218368954' }])('Web 无目标详情时才调用原生 App，拒绝串用其他作品：%j', async (detail) => {
+  it.each([null, { ...work, aweme_id: '1000000000000000003' }])('Web 无目标详情时才调用原生 App，拒绝串用其他作品：%j', async (detail) => {
     runtime.douyinResponse = (url) => ({ data: { status_code: 0, aweme_detail: url.pathname.includes('/web/') ? detail : work } })
     const { data } = await fetchDouyinWork(api(), awemeId, { preferMobile: true, appFallback: true })
 
@@ -470,7 +471,7 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
 
   it('移动 Web 一级评论、回复到富文本/多图/Live Photo 的消费与 App 一致', async () => {
     const comment = {
-      cid: '7713522078361010986',
+      cid: '1000000000000000004',
       aweme_id: awemeId,
       text: '评论[赞]',
       user: { nickname: '用户' },
@@ -491,7 +492,7 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
         has_more: 0,
         cursor: 0,
         total: 1,
-        comments: [{ ...comment, ...(url.pathname.includes('reply') ? { cid: '7713547922541691705', text: '回复[赞]' } : {}) }]
+        comments: [{ ...comment, ...(url.pathname.includes('reply') ? { cid: '1000000000000000005', text: '回复[赞]' } : {}) }]
       }
     })
     const mobile = await fetchDouyinComments(api(), { aweme_id: awemeId, number: 1 }, true, true)
@@ -510,11 +511,14 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
       '/aweme/v1/web/comment/list/',
       '/aweme/v1/web/comment/list/reply/'
     ])
-    expect(mobileRequests.every(({ url }) => new URL(url).searchParams.get('aid') === '1128')).toBe(true)
+    for (const { url, headers } of mobileRequests) {
+      expect(new URL(url).searchParams.get('aid')).toBe('6383')
+      expect(headers['User-Agent']).toContain('Mobile')
+    }
   })
 
   it('匿名口令解析原样发送输入、只请求默认载体一次且无需签名与游客注册', async () => {
-    const input = '  ︽︽PXegNo5oouy3c9※※  '
+    const input = '  ︽︽MockCommand01※※  '
     runtime.douyinResponse = () => ({
       data: {
         status_code: 0,
@@ -534,7 +538,7 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
   it('匿名口令接口拒绝输入时保留平台错误且不请求其他接口', async () => {
     runtime.douyinResponse = () => ({ data: { status_code: 100002, data: { message: 'code_info 参数不合法' } } })
 
-    await expect(resolveDouyinShareCommand('PXegNo5oouy3c9')).rejects.toMatchObject({
+    await expect(resolveDouyinShareCommand('MockCommand01')).rejects.toMatchObject({
       name: 'AmagiError',
       code: 100002,
       envelope: { meta: { endpoint: 'douyin.appShareCarrierParse' } }

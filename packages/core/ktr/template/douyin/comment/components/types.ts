@@ -62,6 +62,14 @@ export interface DouyinCommentData {
     commentimages?: string[]
     /** 与评论图片顺序一致的 Live Photo 标记；无实况图时省略 */
     commentImageLivePhotos?: boolean[]
+    /** 本条含 AI 图片的原始标记，仅 true 生效；不表示每张图都是 AI。 */
+    commentIsAiImage?: unknown
+    /** 与成功处理的原生评论图片同序，保留未知类型；仅 true 生效。 */
+    commentImageAiFlags?: unknown[]
+    /** 与原生评论图片同序的原始来源信息，不据此推断 AI。 */
+    commentImageAiSourceTypes?: unknown[]
+    /** 与原生评论图片同序的原始 AI 附加信息，不下载、不据此推断 AI。 */
+    commentImageAiUrls?: unknown[]
     /** 贴纸 */
     sticker?: string
     /** 创建时间戳（秒） */

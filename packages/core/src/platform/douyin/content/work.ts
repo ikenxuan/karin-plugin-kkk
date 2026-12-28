@@ -2,11 +2,21 @@ import type { AmagiSuccess, SuccessAmagiClient } from '@ikenxuan/amagi'
 
 import { buildDouyinWorkDetail, mergeDouyinArticleInfo, type DouyinWorkDetailData } from '@/platform/douyin/types'
 
+import { resolveDouyinWorkPublication } from '../publication'
 import { canFallbackDouyinApi, unavailableDouyinWork } from './apiFallback'
 
 type WorkApi = SuccessAmagiClient['douyin']
 type WorkDetail = DouyinWorkDetailData & { preview_title: string; aweme_type: number }
 type WorkResult = AmagiSuccess<{ aweme_detail: WorkDetail }>
+
+/** 只在同作品完整合并后附加插件视图，不覆写原秒数或地区字段。 */
+const withPublication = (result: WorkResult): WorkResult => ({
+  ...result,
+  data: {
+    ...result.data,
+    aweme_detail: { ...result.data.aweme_detail, publication: resolveDouyinWorkPublication(result.data.aweme_detail) }
+  }
+})
 
 export interface DouyinWorkOptions {
   preferMobile?: boolean
@@ -39,8 +49,7 @@ const workResult = (result: AmagiSuccess<unknown>, awemeId: string): WorkResult 
         author: detail.author ?? ({} as WorkDetail['author']),
         statistics: detail.statistics ?? ({} as WorkDetail['statistics']),
         preview_title: detail.preview_title ?? detail.desc ?? '',
-        aweme_type: detail.aweme_type ?? 0,
-        ip_location: detail.ip_location ?? detail.ip_attribution
+        aweme_type: detail.aweme_type ?? 0
       }
     }
   }
@@ -177,18 +186,18 @@ export const fetchDouyinWork = async (api: WorkApi, awemeId: string, options: Do
   const web = options.preferMobile ? (mobile && desktop ? mergeWebWork(mobile, desktop) : (mobile ?? desktop)) : desktop
   if (web) {
     const supplemented = await supplementSlides(api, web, awemeId)
-    if (hasRequiredDouyinWorkData(supplemented.data.aweme_detail)) return supplemented
+    if (hasRequiredDouyinWorkData(supplemented.data.aweme_detail)) return withPublication(supplemented)
     failure = unavailableDouyinWork()
   }
 
   if (options.webCookieFallback) {
     try {
-      return workResult(await api.app.webCookieWork({ aweme_id: awemeId }), awemeId)
+      return withPublication(workResult(await api.app.webCookieWork({ aweme_id: awemeId }), awemeId))
     } catch (error) {
       if (!canFallbackDouyinApi(error)) throw error
       failure = error
     }
   }
-  if (options.appFallback) return workResult(await api.app.work({ aweme_id: awemeId }), awemeId)
+  if (options.appFallback) return withPublication(workResult(await api.app.work({ aweme_id: awemeId }), awemeId))
   throw failure
 }
