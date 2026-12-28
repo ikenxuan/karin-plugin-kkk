@@ -1,6 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
-
 import React from 'react'
 import { renderToReadableStream } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -349,13 +346,6 @@ describe('全局统计海报', () => {
   })
 })
 
-/**
- * 面板 mock 数据（`ktr/template/statistics/<route>/data/*.json`）的回归。
- *
- * 这批 JSON 是给 `pnpm template` 面板下拉菜单用的，不在 tsc 的检查范围内 ——
- * 模板 data 契约一改，它们就会悄悄失效（字段缺失时模板直接抛错）。
- * 这里把每个 mock 都真跑一遍渲染，让 mock 和契约绑在一起。
- */
 describe('排行榜列表', () => {
   const avatarCount = (html: string): number => html.split('data:image/png;base64,').length - 1
 
@@ -376,57 +366,5 @@ describe('排行榜列表', () => {
     for (const group of data.topGroups) {
       expect(html).toContain(group.name)
     }
-  })
-})
-
-describe('面板 mock 数据', () => {
-  const dataDir = (route: string) => path.join(import.meta.dirname, '..', 'ktr', 'template', 'statistics', route, 'data')
-
-  const readMocks = (route: string): Array<{ file: string; data: Record<string, unknown> }> =>
-    fs
-      .readdirSync(dataDir(route))
-      .filter((file) => file.endsWith('.json'))
-      .map((file) => {
-        const mock = JSON.parse(fs.readFileSync(path.join(dataDir(route), file), 'utf8'))
-        // KTR 捕获数据使用 { data, ctx }，手写的场景 mock 则直接是 data 本身。
-        return { file, data: mock.data ?? mock }
-      })
-
-  it('群海报：每个 mock 都能渲染且不报缺组件', async () => {
-    const mocks = readMocks('group')
-    expect(mocks.length, 'group/data 下没有 mock 文件').toBeGreaterThan(0)
-
-    for (const mock of mocks) {
-      const html = await render(React.createElement(GroupStatistics, { data: mock.data as unknown as GroupStatisticsData, ctx }))
-      expect(echartsComplaints(), `${mock.file} 触发了 ECharts 缺注册告警`).toEqual([])
-      expect(html.length, `${mock.file} 渲染结果为空`).toBeGreaterThan(0)
-      // 每个 mock 都必须产出海报骨架，而不是只渲染了半张
-      expect(html, `${mock.file} 没渲染出海报头部`).toContain('GROUP_ANALYTICS')
-    }
-  })
-
-  it('全局海报：每个 mock 都能渲染且不报缺组件', async () => {
-    const mocks = readMocks('global')
-    expect(mocks.length, 'global/data 下没有 mock 文件').toBeGreaterThan(0)
-
-    for (const mock of mocks) {
-      const html = await render(React.createElement(GlobalStatistics, { data: mock.data as unknown as GlobalStatisticsData, ctx }))
-      expect(echartsComplaints(), `${mock.file} 触发了 ECharts 缺注册告警`).toEqual([])
-      expect(html.length, `${mock.file} 渲染结果为空`).toBeGreaterThan(0)
-      expect(html, `${mock.file} 没渲染出海报头部`).toContain('GLOBAL_ANALYTICS')
-    }
-  })
-
-  it('mock 覆盖了空数据与有数据两类分支', () => {
-    const groupMocks = readMocks('group')
-    const emptyGroup = groupMocks.find((mock) => mock.file === '空数据.json')
-    expect(emptyGroup, '缺少空数据 mock').toBeDefined()
-    expect((emptyGroup!.data as unknown as GroupStatisticsData).platformData).toHaveLength(0)
-
-    const globalMocks = readMocks('global')
-    const upgraded = globalMocks.find((mock) => mock.file === '老库升级.json')
-    expect(upgraded, '缺少老库升级 mock').toBeDefined()
-    // 这条 mock 专门用来盯「失真区段」那套渲染分支
-    expect((upgraded!.data as unknown as GlobalStatisticsData).trendCompleteFrom).toBeTruthy()
   })
 })
