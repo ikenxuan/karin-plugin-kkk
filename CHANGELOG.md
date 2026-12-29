@@ -2,6 +2,23 @@
 
 # Changelog
 
+## [2.47.0-beta.2](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.47.0-beta.1...v2.47.0-beta.2) (2026-12-30)
+
+
+### ✨ 新功能
+
+* 补充抖音作品发布地、AI 提示和原声解析 (#387) ([40f7e2d](https://github.com/ikenxuan/karin-plugin-kkk/commit/40f7e2d334a25f5920e598fa1b72a48c127f3de2))
+
+
+### 🐛 错误修复
+
+* 修正抖音图文标签的定位、尺寸和配色 (#390) ([a8f5345](https://github.com/ikenxuan/karin-plugin-kkk/commit/a8f534553054033fc1e8744f27e150cb9a567e23))
+
+
+### 📦 依赖更新
+
+* 更新工作区兼容依赖 (#384) ([3acf9c7](https://github.com/ikenxuan/karin-plugin-kkk/commit/3acf9c79e491dcefd1f85ecd7e3b48740eb16d09))
+
 ## [2.47.0-beta.1](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.47.0-beta.0...v2.47.0-beta.1) (2026-12-26)
 
 
