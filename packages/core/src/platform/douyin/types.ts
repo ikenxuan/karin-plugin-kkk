@@ -40,7 +40,7 @@ export type DouyinImageSticker =
   | NonNullable<NonNullable<DouyinAppParseAwemeDetail['images']>[number]['interaction_stickers']>[number]
   | DouyinStickerText
 
-/** 单条图文贴字的可序列化样式；缺省字段由模板的 Tailwind 默认样式补齐。 */
+/** 单条图文贴字的可序列化样式；缺省字段由模板按贴字高度和默认配色补齐。 */
 export interface DouyinImageStickerStyle {
   /** 文字颜色 */
   color?: string
@@ -58,9 +58,9 @@ export interface DouyinImageStickerStyle {
   fontWeight?: number
   /** 可选字体族 */
   fontFamily?: string
-  /** 可选字号；缺省由模板按贴字高度与文字长度计算 */
+  /** 可选字号；缺省由模板按贴字高度计算 */
   fontSize?: number
-  /** 左侧装饰点颜色 */
+  /** 锚点颜色 */
   indicatorColor?: string
 }
 
@@ -68,9 +68,9 @@ export interface DouyinImageStickerStyle {
 export interface DouyinImageStickerOverlay {
   /** 贴字文字 */
   text: string
-  /** 左边缘，相对图片宽度 0..1；允许越界，由模板裁切 */
+  /** 锚点圆心的横坐标，相对图片宽度；允许越界，由模板裁切 */
   x: number
-  /** 上边缘，相对图片高度 0..1；允许越界，由模板裁切 */
+  /** 锚点圆心的纵坐标，相对图片高度；允许越界，由模板裁切 */
   y: number
   /** 宽度，相对图片宽度 */
   width: number
@@ -80,7 +80,7 @@ export interface DouyinImageStickerOverlay {
   rotation: number
   /** 缩放比例 */
   scale: number
-  /** 接口给出的方向标记 */
+  /** 1 向左展开，其余向右展开 */
   orientation: number
   /** 接口贴字类型 */
   type: number
