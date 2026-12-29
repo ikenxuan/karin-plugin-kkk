@@ -152,24 +152,29 @@ const parseStickerOverlay = (sticker: DouyinStickerLike): DouyinImageStickerOver
 }
 
 /**
- * 读取指定图片上的 Web/App 悬浮贴字。
  * 作品级 `image_index` 使用从 0 开始的图片序号；图片级贴字直接归属于当前图片。
  */
+export const getDouyinImageStickers = (
+  workStickers: DouyinAwemeSticker[] | null | undefined,
+  imageStickers: DouyinImageSticker[] | null | undefined,
+  imageIndex: number
+): DouyinImageSticker[] => [
+  ...(Array.isArray(imageStickers) ? imageStickers : []),
+  ...(Array.isArray(workStickers) ? workStickers.filter((sticker) => sticker?.image_index === imageIndex) : [])
+]
+
+/** 解析指定图片上的 Web/App 悬浮贴字，并去除坐标和文案都相同的重复项。 */
 export const getDouyinImageStickerOverlays = (
   workStickers: DouyinAwemeSticker[] | null | undefined,
   imageStickers: DouyinImageSticker[] | null | undefined,
   imageIndex: number
 ): DouyinImageStickerOverlay[] => {
-  const candidates = [
-    ...(imageStickers ?? []),
-    ...(workStickers ?? []).filter((sticker) => (sticker as DouyinStickerLike).image_index === imageIndex)
-  ]
   const overlays: DouyinImageStickerOverlay[] = []
   const seen = new Set<string>()
 
-  for (const sticker of candidates) {
-    const raw = sticker as DouyinStickerLike
-    const overlay = parseStickerOverlay(raw)
+  for (const sticker of getDouyinImageStickers(workStickers, imageStickers, imageIndex)) {
+    if (!sticker) continue
+    const overlay = parseStickerOverlay(sticker as DouyinStickerLike)
     if (!overlay) continue
     const key = `${overlay.text}\u0000${overlay.x.toFixed(6)}\u0000${overlay.y.toFixed(6)}\u0000${overlay.width.toFixed(6)}\u0000${overlay.height.toFixed(6)}`
     if (seen.has(key)) continue

@@ -121,11 +121,15 @@ export class DouYin extends Base {
     switch (this.type) {
       case 'one_work': {
         const douyinApp = Config.laboratory?.douyinApp
-        const preferMobileWork = Boolean(douyinApp?.dailyWork)
+        const dailyWork = douyinApp?.dailyWork ?? false
+        const useStickerOverlay = dailyWork && (douyinApp?.imageStickerOverlay ?? false)
+        const hasWebCookie = Boolean(Config.amagi.cookies?.douyin?.trim())
+        const appFallback = Boolean(douyinApp?.signUrl?.trim())
         const workData = await fetchDouyinWork(this.amagi.douyin, data.aweme_id, {
-          preferMobile: preferMobileWork,
-          appFallback: Boolean(douyinApp?.signUrl?.trim()),
-          webCookieFallback: Boolean(Config.amagi.cookies?.douyin)
+          preferMobile: dailyWork && hasWebCookie,
+          appFallback,
+          webCookieFallback: hasWebCookie,
+          supplementImageStickers: useStickerOverlay
         })
 
         /**
@@ -142,8 +146,6 @@ export class DouYin extends Base {
         const isVideo = [0, 4, 55, 61].includes(aweme_type)
         const isTimeLimitedDaily = workData.data.aweme_detail.is_25_story === 1 || workData.data.aweme_detail.is_story === 1
 
-        /** 当前作品上的贴字是否启用图片合成。 */
-        const useStickerOverlay = preferMobileWork && (douyinApp?.imageStickerOverlay ?? false)
         const renderStickerImage = async (
           imageUrl: string,
           image: DouyinAwemeImage,
@@ -170,15 +172,6 @@ export class DouYin extends Base {
           }
         }
 
-        const preferMobileComments = douyinApp?.appComments ?? false
-        const CommentsData = isTimeLimitedDaily
-          ? undefined
-          : await fetchDouyinComments(
-              this.amagi.douyin,
-              { aweme_id: data.aweme_id, number: Config.douyin.numcomment },
-              preferMobileComments,
-              Boolean(douyinApp?.signUrl?.trim())
-            )
         this.is_slides = workData.data.aweme_detail.is_slides === true
         // 统计用的内容形态，与下面渲染 `Type` 用的是同一套判定，保证统计口径和用户看到的一致
         this.workType = isArticle ? 'article' : isVideo ? 'video' : this.is_slides ? 'collection' : 'gallery'
@@ -729,10 +722,16 @@ export class DouYin extends Base {
           }
         }
 
-        if (Config.douyin.sendContent.includes('comment') && !isTimeLimitedDaily && CommentsData) {
+        if (Config.douyin.sendContent.includes('comment') && !isTimeLimitedDaily) {
+          const comments = await fetchDouyinComments(
+            this.amagi.douyin,
+            { aweme_id: data.aweme_id, number: Config.douyin.numcomment },
+            douyinApp?.appComments ?? false,
+            appFallback
+          )
           const EmojiData = await this.amagi.douyin.web.emojis()
           const list = Emoji(EmojiData.data)
-          const douyinCommentsRes = await douyinComments(CommentsData.result.data, list, CommentsData.options)
+          const douyinCommentsRes = await douyinComments(comments.result.data, list, comments.options)
           if (!douyinCommentsRes.CommentsData.length) {
             await this.e.reply('这个作品没有评论 ~')
           } else {
