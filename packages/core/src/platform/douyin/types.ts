@@ -118,6 +118,7 @@ export interface DouyinTextExtra {
  * amagi 生成类型里视频作品的 images 标为 null，图文作品实为该对象数组。
  */
 export interface DouyinAwemeImage {
+  uri?: string | null
   url_list: string[]
   interaction_stickers?: DouyinImageSticker[] | null
   /** 2/缺省为静态图，4 为短片，5 为实况动图 */
