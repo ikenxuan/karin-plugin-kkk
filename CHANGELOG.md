@@ -2,6 +2,13 @@
 
 # Changelog
 
+## [2.47.0-beta.3](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.47.0-beta.2...v2.47.0-beta.3) (2026-12-30)
+
+
+### 🐛 错误修复
+
+* 补全抖音图文缺失的图片标签 (#391) ([0a90615](https://github.com/ikenxuan/karin-plugin-kkk/commit/0a906155c3cf952bf468efb807e09ab2b4d16779))
+
 ## [2.47.0-beta.2](https://github.com/ikenxuan/karin-plugin-kkk/compare/v2.47.0-beta.1...v2.47.0-beta.2) (2026-12-30)
 
 
