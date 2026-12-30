@@ -10,9 +10,9 @@ export interface DouyinMixEpisode {
   title: string
   /** 时长（毫秒） */
   duration: number
-  /** 方形封面（普通合集每集不同） */
+  /** 已选取的单集封面 */
   cover?: string
-  /** 竖版原始帧封面（短剧每集不同，方形封面通常相同） */
+  /** 旧模板数据的原始帧兜底 */
   originCover?: string
 }
 

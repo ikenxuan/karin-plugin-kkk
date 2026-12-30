@@ -43,7 +43,7 @@ import {
 import { fetchDouyinMusic } from '@/platform/douyin/content/music'
 import { selectDouyinVideoSource, type dyVideo, buildDouyinPlayUrl } from '@/platform/douyin/content/videoQuality'
 import { fetchDouyinWork } from '@/platform/douyin/content/work'
-import { getDouyinLiveImageSendPolicy, getWorkTypeInfo, getWorkCoverUrl } from '@/platform/douyin/content/workType'
+import { getDouyinLiveImageSendPolicy, getVideoCoverUrl, getWorkCoverUrl, getWorkTypeInfo } from '@/platform/douyin/content/workType'
 import { renderWorkImage } from '@/platform/douyin/push/render'
 import { toDouyinShortUrl } from '@/platform/douyin/share/shortUrl'
 import { buildDouyinWorkDetail, type DouyinAwemeImage, type DouyinWorkVideo } from '@/platform/douyin/types'
@@ -895,7 +895,7 @@ export class DouYin extends Base {
               aweme_id: aweme.aweme_id,
               is_top: aweme.is_top === 1,
               title: aweme.desc || aweme.item_title || '无标题',
-              cover: pickChromiumImageUrl(aweme.video.cover.url_list) ?? '',
+              cover: getVideoCoverUrl(aweme.video),
               duration: aweme.video?.duration || 0,
               create_time: aweme.create_time,
               statistics: {
@@ -996,9 +996,8 @@ export class DouYin extends Base {
           aweme_id: aweme.aweme_id,
           // 末尾的话题标签对选集没用
           title: aweme.desc.replace(/#\S+/g, '').trim(),
-          duration: aweme.video.duration,
-          cover: pickChromiumImageUrl(aweme.video.cover?.url_list) ?? '',
-          originCover: pickChromiumImageUrl(aweme.video.origin_cover?.url_list) ?? ''
+          duration: aweme.video?.duration ?? 0,
+          cover: getVideoCoverUrl(aweme.video)
         }))
         // 最新一集在前，和 B 站番剧一致；翻页时上一页往更新的方向翻
         const displayEpisodes = [...episodes].sort((a, b) => b.episode - a.episode)

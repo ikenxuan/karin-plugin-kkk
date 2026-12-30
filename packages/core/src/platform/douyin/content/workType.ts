@@ -151,19 +151,57 @@ export function getWorkTypeInfo(data: {
 /** 抖音图床低分辨率处理模板（如 ~tplv-dy-360p.jpeg），命中说明该封面 URL 被 CDN 降质 */
 const LOW_RES_COVER_PATTERN = /~tplv-[^/?]*(?:270p|360p|480p|540p)/i
 
+type VideoCover = { uri?: string; url_list?: string[] }
+
+type VideoCoverFields = {
+  cover_original_scale?: VideoCover
+  raw_cover?: VideoCover
+  dynamic_cover?: VideoCover
+  cover?: VideoCover
+  origin_cover?: VideoCover
+  animated_cover?: VideoCover
+}
+
+function getVideoCoverCandidates(video?: VideoCoverFields): string[] {
+  if (!video) return []
+
+  const dynamic = video.dynamic_cover
+  const isUploadedImage = dynamic?.uri?.startsWith('tos-cn-i-')
+  const fields = [
+    video.cover_original_scale,
+    video.raw_cover,
+    isUploadedImage ? dynamic : undefined,
+    video.cover,
+    video.origin_cover,
+    isUploadedImage ? undefined : dynamic,
+    video.animated_cover
+  ]
+
+  const byImage = new Map<string | VideoCover, string[]>()
+  for (const field of fields) {
+    if (!field?.url_list?.length) continue
+    const key = field.uri || field
+    byImage.set(key, [...(byImage.get(key) ?? []), ...field.url_list])
+  }
+
+  return [...byImage.values()].flatMap((urls) => [
+    ...urls.filter((url) => !LOW_RES_COVER_PATTERN.test(url)),
+    ...urls.filter((url) => LOW_RES_COVER_PATTERN.test(url))
+  ])
+}
+
+export function getVideoCoverUrl(video?: VideoCoverFields): string {
+  return pickChromiumImageUrl(getVideoCoverCandidates(video)) ?? ''
+}
+
 /**
- * 获取作品封面候选 URL，顺序与各类作品的现有封面优先级一致。
+ * 视频优先作者封面，origin_cover 可能是视频首帧；只在同一图片 URI 内优先高清链接。
  * 图文封面只从第一张图片取候选；后续图片是作品正文，不得被误选为主封面。
  */
 export function getWorkCoverCandidates(
   workTypeInfo: DouyinWorkTypeInfo,
   data: {
-    video?: {
-      animated_cover?: { url_list?: string[] }
-      cover_original_scale?: { url_list?: string[] }
-      origin_cover?: { url_list?: string[] }
-      cover?: { url_list?: string[] }
-    }
+    video?: VideoCoverFields
     images?: Array<{ url_list?: string[] }> | null
     article_info?: {
       article_content?: string
@@ -171,13 +209,7 @@ export function getWorkCoverCandidates(
     }
   }
 ): string[] {
-  // 静态原始封面优先，避免动态封面用视频帧截图盖过作者封面；每个字段内部再把低分辨率链接放后。
-  if (workTypeInfo.isVideo && data.video) {
-    return [data.video.origin_cover, data.video.cover_original_scale, data.video.cover, data.video.animated_cover].flatMap((field) => {
-      const urls = field?.url_list ?? []
-      return [...urls.filter((url) => !LOW_RES_COVER_PATTERN.test(url)), ...urls.filter((url) => LOW_RES_COVER_PATTERN.test(url))]
-    })
-  }
+  if (workTypeInfo.isVideo) return getVideoCoverCandidates(data.video)
 
   if (workTypeInfo.isImage && data.images?.[0]) {
     return data.images[0].url_list ?? []

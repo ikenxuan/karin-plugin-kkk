@@ -1044,12 +1044,65 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     expect(reply).toHaveBeenCalledWith([image])
   })
 
+  it('主页作品优先使用 raw_cover，缺少封面字段时可以回退到原始帧', async () => {
+    const poster = 'https://cdn.example.test/poster.jpg'
+    const frame = 'https://cdn.example.test/frame.jpg'
+    const origin_cover = { url_list: [frame] }
+    runtime.web.userWorks.mockResolvedValue(
+      success('douyin.userVideoList', {
+        aweme_list: [
+          {
+            ...videoWork,
+            video: { raw_cover: { url_list: [poster] }, cover: { url_list: ['https://cdn.example.test/crop.jpg'] }, origin_cover }
+          },
+          { ...videoWork, aweme_id: 'aweme-2', video: { origin_cover } }
+        ]
+      })
+    )
+    const { event } = createEvent()
+    const data: DouyinIdData = { type: 'user_dynamic', sec_uid: 'author-1' }
+
+    await new DouYin(event, data).DouyinHandler(data)
+
+    expect(runtime.render.mock.calls[0][2].videos).toMatchObject([{ cover: poster }, { cover: frame }])
+  })
+
   it('使用 mixWorks 获取合集，保留数量上限和空合集错误', async () => {
     const { event } = createEvent()
     const data: DouyinIdData = { type: 'mix_work', mix_id: 'mix-1' }
 
     await expect(new DouYin(event, data).DouyinHandler(data)).rejects.toThrow('获取合集作品列表失败')
     expect(runtime.web.mixWorks).toHaveBeenCalledWith({ mix_id: 'mix-1', number: 200 })
+  })
+
+  it.each(['collection', 'playlet'])('%s 选集时使用单集作者海报，不让原始帧覆盖它', async (kind) => {
+    const poster = 'https://cdn.example.test/obj/tos-cn-i-dy/poster'
+    const episode = {
+      ...videoWork,
+      mix_info: {
+        mix_name: '测试合集',
+        cover_url: { url_list: ['https://cdn.example.test/series.jpg'] },
+        statis: { current_episode: 1, updated_to_episode: 1, total_episode: kind === 'playlet' ? 1 : undefined }
+      },
+      video: {
+        duration: 1000,
+        dynamic_cover: { uri: 'tos-cn-i-dy/poster', url_list: [poster] },
+        cover: { uri: 'image-cut-tos-priv/crop', url_list: ['https://cdn.example.test/crop.jpg'] },
+        origin_cover: { url_list: ['https://cdn.example.test/first-frame.jpg'] }
+      }
+    }
+    runtime.web.mixWorks.mockResolvedValue(success('douyin.mixAweme', { aweme_list: [episode] }))
+    const { event } = createEvent()
+    const data: DouyinIdData = { type: 'mix_work', mix_id: 'mix-1' }
+
+    await new DouYin(event, data).DouyinHandler(data)
+
+    expect(runtime.render.mock.calls[0][2]).toMatchObject({
+      kind,
+      image_url: 'https://cdn.example.test/series.jpg',
+      episodes: [{ cover: poster }]
+    })
+    expect(runtime.render.mock.calls[0][2].episodes[0]).not.toHaveProperty('originCover')
   })
 
   it('抖音文字选集超时后引用最新合集消息并触发提醒', async () => {
