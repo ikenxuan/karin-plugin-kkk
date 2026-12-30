@@ -404,12 +404,8 @@ const Contents: React.FC<{
 /** 短剧单元：每集文案都是同一段简介，只留集号 + 时长，像目录条目一样左右分列 */
 const PlayletCell: React.FC<{ episode: MixEpisode; numberClassName: string }> = ({ episode, numberClassName }) => (
   <div className="min-w-0">
-    <div className="aspect-3/4 overflow-hidden rounded-3xl bg-surface-secondary shadow-lg shadow-black/10">
-      <EnhancedImage
-        src={episode.originCover || episode.cover || ''}
-        alt={`第 ${episode.episode} 集`}
-        className="h-full w-full object-cover object-[50%_30%]"
-      />
+    <div className="relative aspect-3/4 overflow-hidden rounded-3xl bg-surface-secondary shadow-lg shadow-black/10">
+      <EpisodeCover episode={episode} alt={`第 ${episode.episode} 集`} />
     </div>
     <div className="mt-4 flex items-baseline gap-3">
       <span className={`leading-none font-black tracking-tight text-foreground tabular-nums ${numberClassName}`}>{episode.episode}</span>
@@ -422,19 +418,23 @@ const PlayletCell: React.FC<{ episode: MixEpisode; numberClassName: string }> = 
 const PLAYLET_NUMBER_CLASS = ['min-w-14 text-[72px]', 'min-w-24 text-[72px]', 'min-w-32 text-[72px]', 'min-w-34 text-[56px]'] as const
 
 /** 合集集号栏：按本页最大位数取宽度，同一页标题左缘对齐；4 位集号降字号，不挤占标题 */
-const COLLECTION_NUMBER_CLASS = [
-  'min-w-14 text-[80px]',
-  'min-w-26 text-[80px]',
-  'min-w-37.5 text-[80px]',
-  'min-w-37 text-[60px]'
-] as const
+const COLLECTION_NUMBER_CLASS = ['min-w-14 text-[80px]', 'min-w-26 text-[80px]', 'min-w-37.5 text-[80px]', 'min-w-37 text-[60px]'] as const
+
+const EpisodeCover: React.FC<{ episode: MixEpisode; alt: string }> = ({ episode, alt }) => {
+  const src = episode.cover || episode.originCover || ''
+  return (
+    <>
+      {src && <EnhancedImage src={src} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-xl" />}
+      <EnhancedImage src={src} alt={alt} className="relative h-full w-full object-contain" />
+    </>
+  )
+}
 
 /** 普通合集单元：时长压在封面右下角，标题让出整列宽度显示三行 */
 const CollectionCell: React.FC<{ episode: MixEpisode; numberClassName: string }> = ({ episode, numberClassName }) => (
   <div className="min-w-0">
-    {/* originCover 是 16:9 原始帧，横屏视频零裁切；cover 是 4:3 的二次裁切，只作兜底 */}
     <div className="relative aspect-video overflow-hidden rounded-3xl bg-surface-secondary shadow-lg shadow-black/10">
-      <EnhancedImage src={episode.originCover || episode.cover || ''} alt={episode.title} className="h-full w-full object-cover" />
+      <EpisodeCover episode={episode} alt={episode.title} />
       <span className="absolute right-3 bottom-3 rounded-lg bg-black/60 px-2.5 py-0.5 font-mono text-[24px] text-white">
         {formatDuration(episode.duration)}
       </span>

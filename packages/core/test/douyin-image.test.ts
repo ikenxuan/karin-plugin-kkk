@@ -26,7 +26,7 @@ import {
   processDouyinImageUrl,
   resolveDouyinWorkCoverUrl
 } from '@/platform/douyin/content/image'
-import { getWorkCoverCandidates, getWorkCoverUrl } from '@/platform/douyin/content/workType'
+import { getWorkCoverCandidates, getWorkCoverUrl, getWorkTypeInfo } from '@/platform/douyin/content/workType'
 
 describe('抖音图片浏览器兼容处理', () => {
   beforeEach(() => {
@@ -119,32 +119,46 @@ describe('抖音静态图片候选筛选', () => {
     expect(getWorkCoverUrl(workType as never, data as never)).toBe('')
   })
 
-  it('优先使用作者原始静态封面，动态截图只作回退', () => {
-    const authorCover = 'https://cdn.example.test/author-cover.jpg'
-    const workType = { mainType: 'video', isVideo: true }
-    const data = {
-      video: {
-        animated_cover: { url_list: ['https://cdn.example.test/video-screenshot.jpg'] },
-        cover_original_scale: { url_list: ['https://cdn.example.test/scaled-cover.jpg'] },
-        origin_cover: { url_list: [authorCover] },
-        cover: { url_list: ['https://cdn.example.test/cover.jpg'] }
-      }
+  it('原比例作者封面即使只有 360p 也优先于首帧、裁切图和不同源的动态图', () => {
+    const authorCover = 'https://cdn.example.test/poster~tplv-dy-360p.jpeg'
+    const video = {
+      cover_original_scale: { uri: 'tos-cn-i-dy/poster', url_list: [authorCover] },
+      origin_cover: { url_list: ['https://cdn.example.test/first-frame.jpg'] },
+      cover: { url_list: ['https://cdn.example.test/cropped-frame.jpg'] },
+      dynamic_cover: { uri: 'tos-cn-i-dy/other', url_list: ['https://cdn.example.test/other.webp'] },
+      animated_cover: { url_list: ['https://cdn.example.test/animated.webp'] }
     }
 
-    expect(getWorkCoverUrl(workType as never, data as never)).toBe(authorCover)
+    expect(getWorkCoverUrl(getWorkTypeInfo({}), { video })).toBe(authorCover)
   })
 
-  it('作者封面只有低分辨率链接时仍优先于动态截图', () => {
-    const authorCover = 'https://cdn.example.test/author-cover~tplv-dy-360p.jpeg'
-    const workType = { mainType: 'video', isVideo: true }
-    const data = {
-      video: {
-        origin_cover: { url_list: [authorCover] },
-        animated_cover: { url_list: ['https://cdn.example.test/video-screenshot.jpg'] }
-      }
+  it('同一作者封面的原图优先于 360p 缩略图，不可显示时仍回退到同一张图', () => {
+    const uri = 'tos-cn-i-dy/poster'
+    const full = 'https://cdn.example.test/obj/tos-cn-i-dy/poster'
+    const scaled = 'https://cdn.example.test/poster~tplv-dy-360p.jpeg'
+    const video = {
+      cover_original_scale: { uri, url_list: [scaled] },
+      dynamic_cover: { uri, url_list: [full] },
+      origin_cover: { url_list: ['https://cdn.example.test/first-frame.jpg'] }
     }
 
-    expect(getWorkCoverUrl(workType as never, data as never)).toBe(authorCover)
+    expect(getWorkCoverUrl(getWorkTypeInfo({}), { video })).toBe(full)
+    video.dynamic_cover.url_list = [`${full}.heic`]
+    expect(getWorkCoverUrl(getWorkTypeInfo({}), { video })).toBe(scaled)
+  })
+
+  it('没有明确的作者原图时先取静态封面，再回退到原始帧和动态截图', () => {
+    const cover = 'https://cdn.example.test/cover.jpg'
+    const frame = 'https://cdn.example.test/first-frame.jpg'
+    const animated = 'https://cdn.example.test/animated.webp'
+    const video = {
+      cover_original_scale: { url_list: [] },
+      cover: { url_list: [cover] },
+      origin_cover: { url_list: [frame] },
+      animated_cover: { url_list: [animated] }
+    }
+
+    expect(getWorkCoverCandidates(getWorkTypeInfo({}), { video })).toEqual([cover, frame, animated])
   })
 
   it.each([
