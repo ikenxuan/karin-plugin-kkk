@@ -99,7 +99,7 @@
     "heic-decode": "^2.1.0",
     "highlight.js": "^11.13.0",
     "jpeg-js": "^0.4.4",
-    "lucide-react": "^1.96.0",
+    "lucide-react": "^1.97.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-icons": "^5.7.0",
@@ -131,5 +131,5 @@
     "web": "./lib/web.config.js",
     "ts-web": "./src/web.config.ts"
   },
-  "timestamp": "2026-12-29T21:14:26.889Z"
+  "timestamp": "2026-12-30T18:12:32.815Z"
 }
