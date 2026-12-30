@@ -25,6 +25,19 @@ describe('作品发布属地（独立离线入口）', () => {
     })
   })
 
+  it.each(['IP属地：广东', 'IP属地: 广东'])('作品 IP 前缀只在省市匹配时去除，保留原文：%s', (ip_attribution) => {
+    const fields = { ip_attribution, city: '441900', region: 'CN' }
+    const result = resolvePublishLocation({ aweme_detail: fields })
+    expect(result.raw).toEqual(fields)
+    expect(result).toMatchObject({
+      ip_attribution,
+      publish_location: '广东省 · 东莞市',
+      location_level: 'city',
+      location_source: 'cn-offline-table',
+      downgrade_reason: null
+    })
+  })
+
   it.each([
     [{ ip_attribution: '北京', city: '110000', region: 'CN' }, '北京市', null],
     [{ ip_attribution: '江苏', city: '320400', region: '' }, '江苏省 · 常州市', '常州市']

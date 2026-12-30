@@ -58,7 +58,7 @@ describe('真实作品解析／推送消费插件地区转换', () => {
     expect(result.data.aweme_detail.ip_location).toBeUndefined()
     expect(detail).not.toHaveProperty('publication')
   })
-  it('移动桌面最终合并后再转换，不使用旧publication或作者国家', async () => {
+  it('移动桌面最终合并后再转换，补充 city 不覆盖主响应的国家和作品 IP', async () => {
     const fetch = vi
       .fn()
       .mockResolvedValueOnce(success({ aweme_detail: { ...work(), city: undefined } }))
@@ -66,8 +66,18 @@ describe('真实作品解析／推送消费插件地区转换', () => {
     const api = { web: { work: fetch }, app: {} } as unknown as Parameters<typeof fetchDouyinWork>[0]
     const result = await fetchDouyinWork(api, '1000000000000000009', { preferMobile: true })
     expect(fetch).toHaveBeenCalledTimes(2)
-    expect(result.data.aweme_detail.publication?.raw).toEqual({ ip_attribution: ' 广东 ', region: 'CN', create_time: 1700000000 })
+    expect(result.data.aweme_detail.publication?.raw).toEqual({
+      ip_attribution: ' 广东 ',
+      region: 'CN',
+      city: '1606588',
+      create_time: 1700000000
+    })
     expect(result.data.aweme_detail.publication?.publish_location).toBe('广东省')
+    expect(result.data.aweme_detail.publication?.location).toMatchObject({
+      country_code: 'CN',
+      location_level: 'province',
+      downgrade_reason: 'unknown-city-code'
+    })
   })
   it('普通作品卡片使用独立IP、发布地、有效秒时间，不混user_info', async () => {
     const detail = work() as unknown as Parameters<typeof renderWorkImage>[0]['Detail_Data']

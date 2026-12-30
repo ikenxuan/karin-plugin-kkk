@@ -19,7 +19,7 @@ import { type dyVideo, formatDouyinQualityLabel } from '@/platform/douyin/conten
 import type { DouyinAwemeImage, DouyinLiveDetailData, DouyinTextExtra, DouyinWorkDetailData } from '@/platform/douyin/types'
 
 import { DouyinWorkMainType, type DouyinWorkTypeInfo, getWorkTypeInfo } from '../content/workType'
-import { resolveDouyinWorkPublication } from '../publication'
+import { formatDouyinPublishLocation, resolveDouyinWorkPublication } from '../publication'
 
 /** 作品作者或订阅者用户对象（aweme author 与用户主页 user 的联合） */
 type DouyinUserLike = DouyinWorkDetailData['author'] | DouyinUserProfileResponse['user']
@@ -555,7 +555,7 @@ export const renderWorkImage = async (options: RenderWorkImageOptions): Promise<
         share: Count(Detail_Data.statistics.share_count),
         create_time: formatTime,
         ip_location: publication.ip_location ?? undefined,
-        publish_location: publication.publish_location ?? undefined,
+        publish_location: formatDouyinPublishLocation(publication),
         ai_label: getDouyinWorkAiLabel(Detail_Data),
         author_declaration: getDouyinAuthorDeclaration(Detail_Data),
         avater_url: avatarUrl,
@@ -578,7 +578,7 @@ export const renderWorkImage = async (options: RenderWorkImageOptions): Promise<
         title,
         desc: emptyDesc,
         ip_location: publication.ip_location ?? undefined,
-        publish_location: publication.publish_location ?? undefined,
+        publish_location: formatDouyinPublishLocation(publication),
         ai_label: getDouyinWorkAiLabel(Detail_Data),
         author_declaration: getDouyinAuthorDeclaration(Detail_Data),
         create_time_text: publication.create_time_text ?? '发布时间未知',
@@ -631,7 +631,7 @@ export const renderWorkImage = async (options: RenderWorkImageOptions): Promise<
         title,
         desc: richDesc,
         ip_location: publication.ip_location ?? undefined,
-        publish_location: publication.publish_location ?? undefined,
+        publish_location: formatDouyinPublishLocation(publication),
         ai_label: getDouyinWorkAiLabel(Detail_Data),
         author_declaration: getDouyinAuthorDeclaration(Detail_Data),
         create_time_text: publication.create_time_text ?? '发布时间未知',
@@ -697,7 +697,7 @@ export const renderFavoriteImage = async (options: RenderFavoriteRecommendOption
     tuijian: Count(Detail_Data.statistics.recommend_count),
     create_time: publication.create_time_text ?? '发布时间未知',
     ip_location: publication.ip_location ?? undefined,
-    publish_location: publication.publish_location ?? undefined,
+    publish_location: formatDouyinPublishLocation(publication),
     ai_label: getDouyinWorkAiLabel(Detail_Data),
     author_declaration: getDouyinAuthorDeclaration(Detail_Data),
     liker_username: remark,
@@ -734,7 +734,7 @@ export const renderRecommendImage = async (options: RenderFavoriteRecommendOptio
     tuijian: Count(Detail_Data.statistics.recommend_count),
     create_time: publication.create_time_text ?? '发布时间未知',
     ip_location: publication.ip_location ?? undefined,
-    publish_location: publication.publish_location ?? undefined,
+    publish_location: formatDouyinPublishLocation(publication),
     ai_label: getDouyinWorkAiLabel(Detail_Data),
     author_declaration: getDouyinAuthorDeclaration(Detail_Data),
     recommender_username: remark,

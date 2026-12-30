@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 
+import type { AmagiFailure } from '@ikenxuan/amagi'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { douyinAppApi, getAppCommandTrans, getAppShareSettings, mkdir, readFile, resetPersistedPatterns, setPersistedPatterns, writeFile } =
@@ -111,6 +112,21 @@ const shareCarrierPlatformFailure = (platformCode: number) =>
     },
     meta: { ...failureMeta, endpoint: 'douyin.appShareCarrierParse' }
   })
+const shareCarrierFailure = (error: Partial<AmagiFailure['error']> = {}) =>
+  new AmagiError({
+    success: false,
+    message: 'test share carrier failure',
+    error: {
+      kind: 'parse',
+      code: 'EMPTY_RESPONSE',
+      message: 'empty response',
+      retryable: false,
+      http: { status: 200 },
+      raw: '',
+      ...error
+    },
+    meta: { ...failureMeta, endpoint: 'douyin.appShareCarrierParse' }
+  })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -184,6 +200,83 @@ describe('extractDouyinShareCommand with APK command_patterns', () => {
 })
 
 describe('resolveDouyinShareCommand with an APK pattern match', () => {
+  it.each([
+    '4:/ 10/30 复制打开抖音，查看【测试作者】发布作品的评论：看这里➝➝FixtureCode01^^',
+    '➝FixtureCode01^',
+    JSON.stringify({
+      status_code: 0,
+      code_info: '➝FixtureCode01^',
+      carrier_type: 3,
+      share_scene: 'multi_appid_comment_share',
+      schema_path: 'aweme://aweme/detail/1000000000000000101',
+      aweme_id: '1000000000000000101',
+      cid: '1000000000000000102'
+    })
+  ])('评论分享输入 %s 从平台 schema 路径提取作品 ID，而不是 query.cid', async (message) => {
+    const command = extractDouyinShareCommand(message, ['[➝^]([0-9A-Za-z]{11,16})[➝^]'])
+    douyinAppApi.shareCarrierParse.mockResolvedValue({
+      success: true,
+      data: {
+        status_code: 0,
+        data: {
+          schema:
+            'aweme://aweme/detail/1000000000000000101?comment_list_tab=&cid=1000000000000000102&enter_from=comment_long_press&aweme_type=68&share_scene=multi_appid_comment_share',
+          share_scene: 'multi_appid_comment_share'
+        }
+      }
+    })
+
+    expect(command).toBe('FixtureCode01')
+    await expect(resolveDouyinShareCommand(command)).resolves.toBe('1000000000000000101')
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledExactlyOnceWith({ code_info: 'FixtureCode01' })
+    expect(getAppCommandTrans).not.toHaveBeenCalled()
+  })
+
+  it('JSON消息里的aweme_id、cid和schema_path不能覆盖平台兑换结果', async () => {
+    const message = JSON.stringify({
+      code_info: '➝FixtureCode01^',
+      aweme_id: '1000000000000000001',
+      cid: '1000000000000000002',
+      schema_path: 'aweme://aweme/detail/1000000000000000001'
+    })
+    const command = extractDouyinShareCommand(message, ['[➝^]([0-9A-Za-z]{11,16})[➝^]'])
+    douyinAppApi.shareCarrierParse.mockResolvedValue({
+      success: true,
+      data: { status_code: 0, data: { schema: 'aweme://aweme/detail/1000000000000000101?cid=1000000000000000102' } }
+    })
+
+    await expect(resolveDouyinShareCommand(command)).resolves.toBe('1000000000000000101')
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledExactlyOnceWith({ code_info: 'FixtureCode01' })
+  })
+
+  it.each([
+    'aweme://aweme/detail/9007199254740993',
+    'aweme://aweme/detail/9007199254740993/?cid=1000000000000000007',
+    'aweme://aweme/detail/9007199254740993?item_id=1000000000000000008&cid=1000000000000000007'
+  ])('detail 路径 %s 保留完整十进制字符串，路径优先于 query ID', async (schema) => {
+    douyinAppApi.shareCarrierParse.mockResolvedValue({ success: true, data: { status_code: 0, data: { schema } } })
+
+    await expect(resolveDouyinShareCommand('command')).resolves.toBe('9007199254740993')
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledExactlyOnceWith({ code_info: 'command' })
+  })
+
+  it.each([
+    'aweme://aweme/detail/?cid=1000000000000000007',
+    'aweme://aweme/comment/1000000000000000007?cid=1000000000000000007',
+    'aweme://aweme/detail/not-a-work-id?cid=1000000000000000007',
+    'aweme://other/detail/9007199254740993',
+    'https://example.test/detail/9007199254740993',
+    'aweme://user@aweme/detail/9007199254740993',
+    'aweme://aweme:123/detail/9007199254740993',
+    'not a valid schema'
+  ])('不从只有 cid、无效作品路径或非作品来源 %s 猜作品 ID', async (schema) => {
+    douyinAppApi.shareCarrierParse.mockResolvedValue({ success: true, data: { status_code: 0, data: { schema } } })
+
+    await expect(resolveDouyinShareCommand('command')).rejects.toThrow('未能从抖音分享口令中获取作品 ID')
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledExactlyOnceWith({ code_info: 'command' })
+    expect(getAppCommandTrans).not.toHaveBeenCalled()
+  })
+
   it('将规则提取的正文原样传给匿名接口并只请求一次', async () => {
     const command = extractDouyinShareCommand('share ^^eujdFxINxb9^^', [tokenPattern])
     douyinAppApi.shareCarrierParse.mockResolvedValue({
@@ -205,6 +298,97 @@ describe('resolveDouyinShareCommand with an APK pattern match', () => {
 
     await expect(resolveDouyinShareCommand(input)).resolves.toBe('1000000000000000002')
     expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledExactlyOnceWith({ code_info: input })
+  })
+
+  it.each([
+    { opening: '︽︽', closing: '➝➝' },
+    { opening: 'ˇˇ', closing: '※※' }
+  ])(
+    '官方捕获包含外围符号时，先原样兑换，仅在 HTTP 200 空响应后剥一层并取 detail 作品 ID（$opening/$closing）',
+    async ({ opening, closing }) => {
+      const input = `${opening}TestShareCode12${closing}`
+      const command = extractDouyinShareCommand(`prefix ${input} suffix`, [`(${opening}[0-9A-Za-z]{11,16}${closing})`])
+      douyinAppApi.shareCarrierParse.mockRejectedValueOnce(shareCarrierFailure()).mockResolvedValueOnce({
+        success: true,
+        data: { status_code: 0, data: { schema: 'aweme://aweme/detail/1000000000000000002?cid=1000000000000000003' } }
+      })
+
+      expect(command).toBe(input)
+      await expect(resolveDouyinShareCommand(command)).resolves.toBe('1000000000000000002')
+      expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledTimes(2)
+      expect(douyinAppApi.shareCarrierParse).toHaveBeenNthCalledWith(1, { code_info: input })
+      expect(douyinAppApi.shareCarrierParse).toHaveBeenNthCalledWith(2, { code_info: 'TestShareCode12' })
+      expect(getAppCommandTrans).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    { command: 'ωωTest中文Share🙂Code12ŠŠ', body: 'Test中文Share🙂Code12' },
+    { command: 'ŠŠTestShareCode12🙂中文ωω', body: 'TestShareCode12🙂中文' },
+    { command: 'ǚǚTestShareCode12ǚǚ', body: 'TestShareCode12' },
+    { command: '➝➝TestShareCode12^^', body: 'TestShareCode12' },
+    { command: '︽︽ωωTestShareCode12ŠŠ➝➝', body: 'ωωTestShareCode12ŠŠ' }
+  ])('只剥除 $command 的一层已知外围符号，保留正文', async ({ command, body }) => {
+    douyinAppApi.shareCarrierParse.mockRejectedValueOnce(shareCarrierFailure()).mockResolvedValueOnce({
+      success: true,
+      data: { status_code: 0, data: { schema: 'aweme://aweme/detail/1000000000000000002' } }
+    })
+
+    await expect(resolveDouyinShareCommand(command)).resolves.toBe('1000000000000000002')
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledTimes(2)
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenNthCalledWith(1, { code_info: command })
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenNthCalledWith(2, { code_info: body })
+    expect(getAppCommandTrans).not.toHaveBeenCalled()
+  })
+
+  it('第二候选仍为空时最多请求两次，并抛出最终错误', async () => {
+    const first = shareCarrierFailure()
+    const final = shareCarrierFailure()
+    douyinAppApi.shareCarrierParse.mockRejectedValueOnce(first).mockRejectedValue(final)
+
+    await expect(resolveDouyinShareCommand('︽︽TestShareCode12➝➝')).rejects.toBe(final)
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledTimes(2)
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenNthCalledWith(1, { code_info: '︽︽TestShareCode12➝➝' })
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenNthCalledWith(2, { code_info: 'TestShareCode12' })
+    expect(getAppCommandTrans).not.toHaveBeenCalled()
+  })
+
+  it.each(['︽︽TestShareCode12➝➝', 'ˇˇTestShareCode12※※'])('外围符号口令 %s 首次成功时不请求去符号候选', async (command) => {
+    douyinAppApi.shareCarrierParse.mockResolvedValue({
+      success: true,
+      data: { status_code: 0, data: { schema: 'aweme://aweme/detail/1000000000000000002' } }
+    })
+
+    await expect(resolveDouyinShareCommand(command)).resolves.toBe('1000000000000000002')
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledExactlyOnceWith({ code_info: command })
+  })
+
+  it.each(['TestShareCode12', '€TestShareCode12€'])('HTTP 200 空响应但 %s 没有已知外围符号时只请求一次', async (command) => {
+    const error = shareCarrierFailure()
+    douyinAppApi.shareCarrierParse.mockRejectedValue(error)
+
+    await expect(resolveDouyinShareCommand(command)).rejects.toBe(error)
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledExactlyOnceWith({ code_info: command })
+    expect(getAppCommandTrans).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { name: 'HTTP 403，即使兼容业务码为 200', error: shareCarrierFailure({ http: { status: 403 }, platform: { code: 200 } }) },
+    { name: 'HTTP 429', error: shareCarrierFailure({ http: { status: 429 } }) },
+    { name: '没有 HTTP 状态', error: shareCarrierFailure({ http: undefined }) },
+    { name: '鉴权错误，即使 HTTP 200 且响应为空', error: shareCarrierFailure({ kind: 'auth' }) },
+    { name: '验证码', error: shareCarrierFailure({ kind: 'risk', code: 'CAPTCHA_REQUIRED' }) },
+    { name: '网络失败', error: shareCarrierFailure({ kind: 'network', code: 'NETWORK_ERROR', http: undefined }) },
+    { name: '非空数据', error: shareCarrierFailure({ raw: { status_code: 0, user: {} } }) },
+    { name: '非空字符串', error: shareCarrierFailure({ raw: 'test failure' }) },
+    { name: '缺少原始响应', error: shareCarrierFailure({ raw: undefined }) },
+    { name: '非 SDK 异常', error: new Error('test network failure') }
+  ])('$name 不更换候选或接口', async ({ error }) => {
+    douyinAppApi.shareCarrierParse.mockRejectedValue(error)
+
+    await expect(resolveDouyinShareCommand('︽︽TestShareCode12➝➝')).rejects.toBe(error)
+    expect(douyinAppApi.shareCarrierParse).toHaveBeenCalledExactlyOnceWith({ code_info: '︽︽TestShareCode12➝➝' })
+    expect(getAppCommandTrans).not.toHaveBeenCalled()
   })
 
   it('匿名接口失败时不尝试其他 carrier_type 或签名接口', async () => {

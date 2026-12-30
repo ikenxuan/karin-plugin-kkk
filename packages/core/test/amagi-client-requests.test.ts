@@ -105,6 +105,7 @@ vi.mock('@/module/utils/Network', () => ({
 }))
 
 import { AmagiBase, AmagiError, bilibiliApi, douyinAppApi, getAmagiClient } from '@/module/utils/amagi/client'
+import { handleRiskChallenge } from '@/module/utils/RiskVerify'
 import { fetchDouyinCommentReplies, fetchDouyinComments } from '@/platform/douyin/content/commentApi'
 import { douyinComments } from '@/platform/douyin/content/comments'
 import { getDouyinImageStickerOverlays } from '@/platform/douyin/content/image'
@@ -153,11 +154,41 @@ describe('默认工厂的真实 SDK 请求回归', () => {
       name: 'AmagiError',
       amagiCode: 'EMPTY_RESPONSE',
       httpStatus: 200,
+      rawError: { raw: '' },
       envelope: { meta: { endpoint: 'douyin.appShareCarrierParse' } }
     })
     expect(runtime.requests).toHaveLength(1)
+    expect(handleRiskChallenge).not.toHaveBeenCalled()
     expect(new URL(runtime.requests[0].url).pathname).toBe('/aweme/share/carrier/parse/')
     expect(new URL(runtime.requests[0].url).searchParams.get('code_info')).toBe('abc123')
+  })
+
+  it('真实 SDK 的 HTTP 200 空响应后只试一次去外围候选，不触发风控重放', async () => {
+    runtime.douyinResponse = () => ({
+      data:
+        runtime.requests.length === 1
+          ? ''
+          : '{"status_code":0,"data":{"schema":"aweme://aweme/detail/1000000000000000002?cid=1000000000000000003"}}'
+    })
+
+    await expect(resolveDouyinShareCommand('︽︽TestShareCode12➝➝')).resolves.toBe('1000000000000000002')
+    expect(runtime.requests).toHaveLength(2)
+    expect(runtime.requests.map(({ url }) => new URL(url).pathname)).toEqual(['/aweme/share/carrier/parse/', '/aweme/share/carrier/parse/'])
+    expect(runtime.requests.map(({ url }) => new URL(url).searchParams.get('code_info'))).toEqual([
+      '︽︽TestShareCode12➝➝',
+      'TestShareCode12'
+    ])
+    expect(handleRiskChallenge).not.toHaveBeenCalled()
+  })
+
+  it.each([403, 429])('真实 HTTP %s 空响应不换候选，也不触发风控重放', async (status) => {
+    runtime.douyinResponse = () => ({ data: '', status })
+
+    await expect(resolveDouyinShareCommand('︽︽TestShareCode12➝➝')).rejects.toMatchObject({ name: 'AmagiError', httpStatus: status })
+    expect(runtime.requests).toHaveLength(1)
+    expect(new URL(runtime.requests[0].url).pathname).toBe('/aweme/share/carrier/parse/')
+    expect(new URL(runtime.requests[0].url).searchParams.get('code_info')).toBe('︽︽TestShareCode12➝➝')
+    expect(handleRiskChallenge).not.toHaveBeenCalled()
   })
 
   it('真实 auth 端点失败转成 AmagiError，原始客户端仍返回失败信封', async () => {
@@ -208,6 +239,27 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
   beforeEach(() => {
     runtime.requests.length = 0
     runtime.douyinResponse = undefined
+  })
+
+  it('正常图文主动使用Web-App来源获取四川德阳，不被成功的CN网页详情短路', async () => {
+    const stickerlessAlbum = { ...work, aweme_type: 68, images: [{ url_list: ['https://media.example.test/image.jpg'] }] }
+    runtime.douyinResponse = (url) => ({
+      data: {
+        status_code: 0,
+        aweme_detail:
+          url.hostname === 'aweme.snssdk.com'
+            ? { ...stickerlessAlbum, region: 'CN', city: '510600', ip_attribution: '四川', aweme_type: 68 }
+            : { ...stickerlessAlbum, region: 'CN' }
+      }
+    })
+
+    const { data } = await fetchDouyinWork(api(), awemeId, { webAppSource: 'web-cookie' })
+    expect(data.aweme_detail).toMatchObject({ city: '510600', ip_attribution: '四川', region: 'CN', aweme_type: 68 })
+    expect(platformRequests()).toHaveLength(1)
+    expect(new URL(platformRequests()[0].url).hostname).toBe('aweme.snssdk.com')
+    expect(platformRequests()[0].headers.Cookie).toBe('sessionid=web-test')
+    expect(platformRequests()[0].headers['User-Agent']).toContain('com.ss.android.ugc.aweme/40709900')
+    noSigner()
   })
 
   it('移动 Web 扩展详情与桌面 Web 完整码率合并后，仍选出相同视频源', async () => {
@@ -424,6 +476,62 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
     noSigner()
   })
 
+  it('显式Web-App评论风险不进入验证码轮询或重放', async () => {
+    runtime.douyinResponse = () => ({ data: { status_code: 0, verify_center_decision_conf: { verify_hit: true } } })
+    const challenge = vi.mocked(handleRiskChallenge)
+    challenge.mockClear()
+    await expect(fetchDouyinComments(api(), { aweme_id: awemeId, number: 1 }, false, true, 'web-cookie')).rejects.toMatchObject({
+      kind: 'risk'
+    })
+    expect(platformRequests()).toHaveLength(1)
+    expect(challenge).not.toHaveBeenCalled()
+    noSigner()
+  })
+
+  it('Web-App来源的主评论和回复保留多张图及AI原值，均用同一网页Cookie和App UA', async () => {
+    const images = [
+      { origin_url: { url_list: ['https://media.example.test/one.jpg'] }, is_ai_image: false },
+      {
+        origin_url: { url_list: ['https://media.example.test/two.jpg'] },
+        is_ai_image: true,
+        ai_source_type: 0,
+        ai_url: { uri: 'ai-resource', url_list: ['https://media.example.test/ai.jpg'], width: 100, height: 100 }
+      }
+    ]
+    runtime.douyinResponse = (url) => ({
+      data: {
+        status_code: 0,
+        has_more: 0,
+        cursor: 0,
+        comments: [
+          {
+            cid: url.pathname.includes('reply') ? 'reply' : 'root',
+            aweme_id: awemeId,
+            text: '',
+            user: { nickname: '图片用户' },
+            digg_count: 1,
+            image_list: images,
+            is_ai_image: true
+          }
+        ]
+      }
+    })
+    const page = await fetchDouyinComments(api(), { aweme_id: awemeId, number: 1 }, false, false, 'web-cookie')
+    const parsed = await douyinComments(page.result.data, [], page.options)
+    expect(parsed.CommentsData[0].commentimages).toHaveLength(2)
+    expect(parsed.CommentsData[0].commentImageAiFlags).toEqual([false, true])
+    expect(parsed.CommentsData[0].replyComment?.[0].image_list).toHaveLength(2)
+    expect(parsed.CommentsData[0].replyComment?.[0].imageAiFlags).toEqual([false, true])
+    expect(parsed.CommentsData[0].replyComment?.[0].imageAiSourceTypes).toEqual([undefined, 0])
+    expect(platformRequests()).toHaveLength(2)
+    for (const request of platformRequests()) {
+      expect(request.headers['User-Agent']).toContain('com.ss.android.ugc.aweme/40709900')
+      expect(request.headers.Cookie).toBe('sessionid=web-test')
+      expect(new URL(request.url).hostname).toBe('www.douyin.com')
+    }
+    noSigner()
+  })
+
   it('评论 Web 不可用时才回 App，且 App 请求使用独立签名身份', async () => {
     runtime.douyinResponse = (url) =>
       url.pathname.includes('/web/comment/')
@@ -532,6 +640,30 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
     expect(platformRequests()).toHaveLength(1)
     expect(new URL(platformRequests()[0].url).searchParams.get('carrier_type')).toBe('3')
     expect(new URL(platformRequests()[0].url).searchParams.get('code_info')).toBe(input)
+    noSigner()
+  })
+
+  it('评论分享经真实 SDK 解析后使用 detail 路径的作品 ID，不把 cid 当作品', async () => {
+    runtime.douyinResponse = () => ({
+      data: {
+        status_code: 0,
+        data: {
+          schema:
+            'aweme://aweme/detail/1000000000000000101?cid=1000000000000000102&enter_from=comment_long_press&aweme_type=68&share_scene=multi_appid_comment_share',
+          share_scene: 'multi_appid_comment_share'
+        }
+      }
+    })
+
+    await expect(resolveDouyinShareCommand('FixtureCode01')).resolves.toBe('1000000000000000101')
+    expect(platformRequests()).toHaveLength(1)
+    const request = platformRequests()[0]
+    const url = new URL(request.url)
+    expect(url.pathname).toBe('/aweme/share/carrier/parse/')
+    expect(url.searchParams.get('carrier_type')).toBe('3')
+    expect(url.searchParams.get('code_info')).toBe('FixtureCode01')
+    expect(request.headers.Cookie).toBeUndefined()
+    expect(request.headers.Authorization).toBeUndefined()
     noSigner()
   })
 

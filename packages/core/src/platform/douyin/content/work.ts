@@ -4,6 +4,7 @@ import { buildDouyinWorkDetail, mergeDouyinArticleInfo, type DouyinWorkDetailDat
 
 import { resolveDouyinWorkPublication } from '../publication'
 import { canFallbackDouyinApi, unavailableDouyinWork } from './apiFallback'
+import { type DouyinWebAppSource, requireDouyinWebAppResult } from './webApp'
 
 type WorkApi = SuccessAmagiClient['douyin']
 type WorkDetail = DouyinWorkDetailData & { preview_title: string; aweme_type: number }
@@ -19,6 +20,8 @@ const withPublication = (result: WorkResult): WorkResult => ({
 })
 
 export interface DouyinWorkOptions {
+  /** 正常作品从起点请求 Web-App 扩展字段，不等网页详情缺媒体后才触发。 */
+  webAppSource?: DouyinWebAppSource
   preferMobile?: boolean
   appFallback?: boolean
   webCookieFallback?: boolean
@@ -36,9 +39,12 @@ const canConfirmMobileFilteredWork = (error: unknown): boolean => {
 }
 
 const workResult = (result: AmagiSuccess<unknown>, awemeId: string): WorkResult => {
-  const raw = result.data as { aweme_detail?: { aweme_id?: string } | null }
-  if (!raw.aweme_detail || raw.aweme_detail.aweme_id !== awemeId) throw unavailableDouyinWork()
-  const detail = buildDouyinWorkDetail(raw.aweme_detail)
+  type RawDetail = { aweme_id?: unknown; awemeId?: unknown }
+  const raw = result.data as { aweme_detail?: RawDetail | null; aweme?: RawDetail | null } | null
+  const aweme = raw?.aweme_detail || raw?.aweme
+  const id = aweme?.aweme_id ?? aweme?.awemeId
+  if (!aweme || (typeof id !== 'string' && !Number.isSafeInteger(id)) || String(id) !== awemeId) throw unavailableDouyinWork()
+  const detail = buildDouyinWorkDetail(aweme)
   return {
     ...result,
     data: {
@@ -131,6 +137,9 @@ const mergeWebWork = (mobile: WorkResult, desktop: WorkResult): WorkResult => {
       aweme_detail: {
         ...extra,
         ...primary,
+        region: primary.region || extra.region,
+        city: primary.city && primary.city !== '0' ? primary.city : extra.city,
+        ip_attribution: primary.ip_attribution || extra.ip_attribution,
         author: { ...extra.author, ...primary.author },
         statistics: { ...extra.statistics, ...primary.statistics },
         video: mergeWebVideo(primary.video, extra.video),
@@ -163,8 +172,35 @@ const supplementSlides = async (api: WorkApi, result: WorkResult, awemeId: strin
   }
 }
 
+/** Web-App 来源预先选定；图文保留原生形态，视频／文章仅同作品补普通 Web 的完整媒体。 */
+const fetchWebAppWork = async (api: WorkApi, awemeId: string, source: DouyinWebAppSource): Promise<WorkResult> => {
+  const primary = workResult(
+    source === 'web-guest'
+      ? requireDouyinWebAppResult(await api.web.guest.webCookieWork({ aweme_id: awemeId }))
+      : await api.app.webCookieWork({ aweme_id: awemeId }),
+    awemeId
+  )
+  const detail = primary.data.aweme_detail
+  if (!detail.images?.length) {
+    try {
+      const desktop = workResult(
+        source === 'web-guest'
+          ? requireDouyinWebAppResult(await api.web.guest.work({ aweme_id: awemeId }))
+          : await api.web.work({ aweme_id: awemeId, preserve_identity: true }),
+        awemeId
+      )
+      return withPublication(mergeWebWork(primary, desktop))
+    } catch (error) {
+      // 已取得 Web-App 作品时不把补媒体失败当成换身份／原生 App 的理由。
+      if (!canFallbackDouyinApi(error) && !canConfirmMobileFilteredWork(error)) throw error
+    }
+  }
+  return withPublication(primary)
+}
+
 /** 在已有开关下优先用 Web，确实取不到时才使用已有 Cookie 或签名 App 接口。 */
 export const fetchDouyinWork = async (api: WorkApi, awemeId: string, options: DouyinWorkOptions = {}): Promise<WorkResult> => {
+  if (options.webAppSource) return fetchWebAppWork(api, awemeId, options.webAppSource)
   let failure: unknown
   let mobile: WorkResult | undefined
   if (options.preferMobile) {

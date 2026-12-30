@@ -44,6 +44,7 @@ import { fetchDouyinMusic } from '@/platform/douyin/content/music'
 import { selectDouyinVideoSource, type dyVideo, buildDouyinPlayUrl } from '@/platform/douyin/content/videoQuality'
 import { fetchDouyinWork } from '@/platform/douyin/content/work'
 import { getDouyinLiveImageSendPolicy, getWorkTypeInfo, getWorkCoverUrl } from '@/platform/douyin/content/workType'
+import { formatDouyinPublishLocation, resolveDouyinWorkPublication } from '@/platform/douyin/publication'
 import { renderWorkImage } from '@/platform/douyin/push/render'
 import { toDouyinShortUrl } from '@/platform/douyin/share/shortUrl'
 import { buildDouyinWorkDetail, type DouyinAwemeImage, type DouyinWorkVideo } from '@/platform/douyin/types'
@@ -122,10 +123,13 @@ export class DouYin extends Base {
       case 'one_work': {
         const douyinApp = Config.laboratory?.douyinApp
         const preferMobileWork = Boolean(douyinApp?.dailyWork)
+        const hasWebCookie = Boolean(Config.amagi.cookies?.douyin?.trim())
+        const appFallback = Boolean(douyinApp?.signUrl?.trim())
+        const webAppSource = hasWebCookie ? 'web-cookie' : 'web-guest'
         const workData = await fetchDouyinWork(this.amagi.douyin, data.aweme_id, {
-          preferMobile: preferMobileWork,
-          appFallback: Boolean(douyinApp?.signUrl?.trim()),
-          webCookieFallback: Boolean(Config.amagi.cookies?.douyin)
+          webAppSource,
+          appFallback,
+          webCookieFallback: hasWebCookie
         })
 
         /**
@@ -177,7 +181,8 @@ export class DouYin extends Base {
               this.amagi.douyin,
               { aweme_id: data.aweme_id, number: Config.douyin.numcomment },
               preferMobileComments,
-              Boolean(douyinApp?.signUrl?.trim())
+              appFallback,
+              webAppSource
             )
         this.is_slides = workData.data.aweme_detail.is_slides === true
         // 统计用的内容形态，与下面渲染 `Type` 用的是同一套判定，保证统计口径和用户看到的一致
@@ -679,6 +684,7 @@ export class DouYin extends Base {
             const replyContent: SendMessage = []
             const { digg_count, share_count, collect_count, comment_count, recommend_count } = workData.data.aweme_detail.statistics
             const detail = workData.data.aweme_detail
+            const publishLocation = isVideo ? formatDouyinPublishLocation(resolveDouyinWorkPublication(detail)) : undefined
             const coverImageUrl = isVideo
               ? getWorkCoverUrl(getWorkTypeInfo(detail), detail)
               : pickChromiumImageUrl(
@@ -688,7 +694,7 @@ export class DouYin extends Base {
             const coverUrl = coverImageUrl ? await processImageUrl(coverImageUrl, detail.desc) : ''
             const contentMap = {
               cover: coverUrl ? segment.image(coverUrl) : undefined,
-              title: segment.text(`\n📺 标题: ${workData.data.aweme_detail.desc}\n`),
+              title: segment.text(`\n📺 标题: ${detail.desc}\n${publishLocation ? `发布地: ${publishLocation}\n` : ''}`),
               author: segment.text(`\n👤 作者: ${workData.data.aweme_detail.author.nickname}\n`),
               stats: segment.text(formatVideoStats(digg_count, share_count, collect_count, comment_count, recommend_count))
             }

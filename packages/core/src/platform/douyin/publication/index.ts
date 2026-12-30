@@ -34,5 +34,6 @@ export const resolvePublishLocation = (input: unknown): PublishLocation => {
 export const matchPublishLocation = (input: unknown): PublishLocation => resolvePublishLocation(input)
 
 export type { DouyinWorkPublication } from './view'
+export { formatDouyinPublishLocation } from './view'
 const resolveWorkPublication = createWorkPublicationResolver(resolvePublishLocation)
 export const resolveDouyinWorkPublication = (input: unknown): DouyinWorkPublication => resolveWorkPublication(input)

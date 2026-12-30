@@ -16,6 +16,13 @@ export interface DouyinWorkPublication {
   location: PublishLocation
 }
 
+/** 只格式化海报展示文本；国家级结果明确粒度，不改原始字段或地区映射结果。 */
+export const formatDouyinPublishLocation = (publication: DouyinWorkPublication): string | undefined => {
+  const location = publication.publish_location
+  if (!location) return undefined
+  return publication.location.location_level === 'country' ? `${location}（仅国家/地区）` : location
+}
+
 const record = (input: unknown): input is Record<string, unknown> => input !== null && typeof input === 'object' && !Array.isArray(input)
 const own = (input: object, key: string): boolean => Object.prototype.hasOwnProperty.call(input, key)
 const workOf = (input: unknown): Record<string, unknown> => {

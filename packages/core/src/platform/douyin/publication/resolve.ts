@@ -112,7 +112,7 @@ export const createResolver = (directory?: string | URL): PublishLocationResolve
   return (input: unknown): PublishLocation => {
     const raw = readFields(input)
     const result = baseResult(raw)
-    const attribution = text(raw.ip_attribution)
+    const attribution = text(raw.ip_attribution).replace(/^IP属地[：:]?\s*/, '')
     const region = text(raw.region).toUpperCase()
     const cityCode = result.city_code
     if (!attribution && !region && !cityCode) return downgrade(result, 'no-work-fields')

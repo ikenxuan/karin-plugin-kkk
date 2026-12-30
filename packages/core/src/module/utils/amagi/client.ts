@@ -126,11 +126,17 @@ const isThenable = (value: unknown): value is PromiseLike<unknown> =>
  * @param platform - 平台名，RiskVerify 用它做去重键与提示文案
  * @param call - 原调用的重放：同一方法、同一参数、同一份 CK
  */
-const settleFailure = async (returned: PromiseLike<unknown>, platform: PlatformKey, call: () => unknown): Promise<unknown> => {
+const settleFailure = async (
+  returned: PromiseLike<unknown>,
+  platform: PlatformKey,
+  call: () => unknown,
+  preserveIdentity = false
+): Promise<unknown> => {
   const result = await returned
   if (!isFailureEnvelope(result)) return result
 
   const failure = new AmagiError(result)
+  if (preserveIdentity) throw failure
   const { handleRiskChallenge } = await import('@/module/utils/RiskVerify')
   const solved = await handleRiskChallenge(failure, platform, () => probeReplay(call))
   if (!solved) throw failure
@@ -174,7 +180,14 @@ const throwOnFailure = <T extends object>(target: T, platform: PlatformKey): T =
           const returned = call()
           // 同步方法原样放行：包成 async 会把返回值套一层 Promise，破坏语义
           if (!isThenable(returned)) return returned
-          return settleFailure(returned, platform, call)
+          const params = args[0] as { request_mode?: unknown; preserve_identity?: unknown } | undefined
+          const preserveIdentity =
+            platform === 'douyin' &&
+            (prop === 'webCookieWork' ||
+              prop === 'shareCarrierParse' ||
+              params?.request_mode === 'web-app' ||
+              params?.preserve_identity === true)
+          return settleFailure(returned, platform, call, preserveIdentity)
         }
       }
 
