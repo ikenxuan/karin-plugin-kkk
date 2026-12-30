@@ -202,6 +202,7 @@ const success = <T>(endpoint: string, data: T): AmagiSuccess<T> => ({
 })
 
 const image = { type: 'image', file: 'base64://aW1hZ2U=' }
+const testWebCookie = 'fixture-web-cookie'
 const profile = {
   user: {
     sec_uid: 'author-1',
@@ -265,6 +266,7 @@ const subscription = (pushTypes: Array<'post' | 'favorite' | 'recommend'> = ['po
 
 beforeEach(() => {
   vi.clearAllMocks()
+  runtime.config.amagi.cookies.douyin = ''
   runtime.config.douyin.sendContent = []
   runtime.config.douyin.videoInfoMode = 'image'
   runtime.config.douyin.burnDanmaku = false
@@ -313,6 +315,7 @@ beforeEach(() => {
 describe('抖音主解析消费者的 v7 Web API', () => {
   it('普通 Web 不可用时，移动 Web 只有播放地址也能发送视频', async () => {
     runtime.config.laboratory.douyinApp.dailyWork = true
+    runtime.config.amagi.cookies.douyin = testWebCookie
     runtime.config.douyin.sendContent = ['video']
     runtime.web.work.mockImplementation(async ({ request_mode }: { request_mode?: string }) => {
       if (!request_mode) throw Object.assign(new Error('未返回详情'), { amagiCode: 'NOT_FOUND' })
@@ -337,6 +340,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
 
   it('日常解析优先移动 Web，普通 Web 补充视频码率并保留日常标记', async () => {
     runtime.config.laboratory.douyinApp.dailyWork = true
+    runtime.config.amagi.cookies.douyin = testWebCookie
     runtime.config.douyin.sendContent = ['info', 'video']
     runtime.web.work.mockImplementation(async (params: { request_mode?: string }) =>
       success('douyin.parseWork', {
@@ -375,6 +379,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     runtime.config.laboratory.douyinApp.dailyWork = true
     runtime.config.laboratory.douyinApp.imageStickerOverlay = true
     runtime.config.laboratory.douyinApp.signUrl = ''
+    runtime.config.amagi.cookies.douyin = testWebCookie
     const photo = 'https://example.test/web-sticker.jpg'
     runtime.web.work.mockResolvedValue(
       success('douyin.parseWork', {
@@ -408,6 +413,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
 
   it('移动 Web 只返回 ByteVC2 画质档时，下载地址和卡片使用同一个 H.264 备用流', async () => {
     runtime.config.laboratory.douyinApp.dailyWork = true
+    runtime.config.amagi.cookies.douyin = testWebCookie
     runtime.config.douyin.sendContent = ['info', 'video']
     const h264 = {
       uri: 'video-id',
@@ -645,6 +651,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
 
   it('移动 Web 作品信息卡片跳过 HEIC 封面并选用同列表中的可显示备选', async () => {
     runtime.config.laboratory.douyinApp.dailyWork = true
+    runtime.config.amagi.cookies.douyin = testWebCookie
     runtime.config.douyin.sendContent = ['info']
     runtime.config.douyin.videoInfoMode = 'text'
     const heicCover = 'https://cdn.example.test/app-cover.heic?biz_tag=aweme_video'
@@ -758,6 +765,82 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     expect(JSON.stringify(sendForwardMsg.mock.calls[0]?.[1])).not.toContain('图上文字')
   })
 
+  const mockStickerlessWebAlbum = () => {
+    const detail = {
+      ...videoWork,
+      aweme_id: '1000000000000000003',
+      aweme_type: 68,
+      preview_title: '贴字图集',
+      images: [
+        { uri: 'image-1', clip_type: 2, width: 1440, height: 1918, url_list: ['https://example.test/web-1.jpg'] },
+        { uri: 'image-2', clip_type: 2, width: 1440, height: 2890, url_list: ['https://example.test/web-2.jpg'] }
+      ],
+      interaction_stickers: null
+    }
+    runtime.web.work.mockResolvedValue(success('douyin.parseWork', { aweme_detail: detail }))
+    return detail
+  }
+
+  it('Web 图集缺贴字时按 URI 补充 App 贴字，保留 Web 图片尺寸、地址与顺序', async () => {
+    runtime.config.laboratory.douyinApp.dailyWork = true
+    runtime.config.laboratory.douyinApp.imageStickerOverlay = true
+    runtime.config.laboratory.douyinApp.signUrl = 'https://example.test/sign'
+    const detail = mockStickerlessWebAlbum()
+    const [firstImage, secondImage] = detail.images
+    runtime.app.work.mockResolvedValue(
+      success('douyin.appParseWork', {
+        aweme_detail: {
+          ...detail,
+          images: [
+            { ...secondImage, width: 720, height: 1445, url_list: ['https://example.test/app-2.jpg'] },
+            { ...firstImage, width: 720, height: 959, url_list: ['https://example.test/app-1.jpg'] }
+          ],
+          interaction_stickers: [{ image_index: 0, track_info: stickerTrack(0.3, 0.4), tag_interaction: { title: '第二张贴字' } }]
+        }
+      })
+    )
+    const { event, sendForwardMsg } = createEvent()
+    const data: DouyinIdData = { type: 'one_work', aweme_id: detail.aweme_id }
+
+    expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
+
+    expect(runtime.web.work).toHaveBeenCalledExactlyOnceWith({ aweme_id: detail.aweme_id })
+    expect(runtime.app.work).toHaveBeenCalledExactlyOnceWith({ aweme_id: detail.aweme_id })
+    expect(runtime.render).toHaveBeenCalledExactlyOnceWith(
+      event,
+      'douyin/image-sticker',
+      expect.objectContaining({
+        image: secondImage.url_list[0],
+        width: secondImage.width,
+        height: secondImage.height,
+        stickers: [expect.objectContaining({ text: '第二张贴字', x: 0.3, y: 0.4 })]
+      })
+    )
+    expect(sendForwardMsg).toHaveBeenCalledOnce()
+    expect(sendForwardMsg.mock.calls[0]?.[1]).toEqual([[{ type: 'image', file: firstImage.url_list[0] }], [image]])
+  })
+
+  it.each([
+    { scenario: '关闭日常作品解析', dailyWork: false, overlay: true, appCalls: 0 },
+    { scenario: '关闭贴字合成', dailyWork: true, overlay: false, appCalls: 0 },
+    { scenario: 'App 补充接口失败', dailyWork: true, overlay: true, appCalls: 1 }
+  ])('$scenario 时按顺序转发 Web 原图', async ({ dailyWork, overlay, appCalls }) => {
+    runtime.config.laboratory.douyinApp.dailyWork = dailyWork
+    runtime.config.laboratory.douyinApp.imageStickerOverlay = overlay
+    runtime.config.laboratory.douyinApp.signUrl = 'https://example.test/sign'
+    const detail = mockStickerlessWebAlbum()
+    runtime.app.work.mockRejectedValue(new Error('App 签名服务离线'))
+    const { event, sendForwardMsg } = createEvent()
+    const data: DouyinIdData = { type: 'one_work', aweme_id: detail.aweme_id }
+
+    expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
+
+    expect(runtime.app.work).toHaveBeenCalledTimes(appCalls)
+    expect(runtime.render).not.toHaveBeenCalled()
+    expect(sendForwardMsg).toHaveBeenCalledOnce()
+    expect(sendForwardMsg.mock.calls[0]?.[1]).toEqual(detail.images.map((item) => [{ type: 'image', file: item.url_list[0] }]))
+  })
+
   it('贴字模板渲染失败时回退原图，不把贴字作为文本消息发送', async () => {
     runtime.config.laboratory.douyinApp.dailyWork = true
     runtime.config.laboratory.douyinApp.imageStickerOverlay = true
@@ -834,19 +917,20 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     expect(sendForwardMsg.mock.calls[0]?.[1]).toEqual([[{ type: 'image', file: firstImageUrl }], [{ type: 'image', file: secondImageUrl }]])
     expect(JSON.stringify(sendForwardMsg.mock.calls[0]?.[1])).not.toContain('图上文字')
   })
-  it('开启日常作品解析后优先移动 Web，普通 Web 补齐媒体，不依赖 App 签名', async () => {
+  it('开启日常作品解析但没有 Web Cookie 时直接获取桌面 Web 详情', async () => {
     runtime.config.laboratory.douyinApp.dailyWork = true
     const { event } = createEvent()
     const data: DouyinIdData = { type: 'one_work', aweme_id: 'aweme-app-1' }
 
     expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
 
-    expect(runtime.web.work).toHaveBeenCalledWith({ aweme_id: 'aweme-app-1', request_mode: 'web-mobile' })
+    expect(runtime.web.work).toHaveBeenCalledExactlyOnceWith({ aweme_id: 'aweme-app-1' })
     expect(runtime.app.work).not.toHaveBeenCalled()
   })
 
   it('日常文章合并 Web 正文与移动 Web 封面，再交给文章模板', async () => {
     runtime.config.laboratory.douyinApp.dailyWork = true
+    runtime.config.amagi.cookies.douyin = testWebCookie
     runtime.config.douyin.sendContent = ['info']
     const awemeId = 'article-app-web-1'
     const appCoverUrl = 'https://example.test/app-article-cover.jpg'
