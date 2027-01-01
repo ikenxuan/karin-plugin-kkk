@@ -8,40 +8,21 @@ export interface ExtendedKuaishouOptionsType {
 }
 
 /**
- *
  * @param url 分享链接
  * @param log 输出日志，默认true
- * @returns
  */
 export const getKuaishouID = async (url: string, log = true) => {
-  const longLink = await new Networks({ url }).getLongLink()
-  let result = {} as ExtendedKuaishouOptionsType
-  switch (true) {
-    case /photoId=(.*)/.test(longLink): {
-      const workid = /photoId=([^&]+)/.exec(longLink)
-      result = {
-        type: 'one_work',
-        photoId: workid ? workid[1] : undefined
-      }
-      break
-    }
-    // 匹配 kuaishou.com/short-video/{id} 格式的链接
-    case /kuaishou\.com\/short-video\/([^?]+)/.test(longLink): {
-      const workid = /short-video\/([^?]+)/.exec(longLink)
-      result = {
-        type: 'one_work',
-        photoId: workid ? workid[1] : undefined
-      }
-      break
-    }
-    default: {
-      logger.warn('无法获取作品ID')
-      break
-    }
+  let link = new URL(url)
+  if (link.hostname === 'v.kuaishou.com' || link.pathname.startsWith('/f/')) {
+    link = new URL(await new Networks({ url }).getLongLink())
   }
 
-  if (log) {
-    logger.debug(result)
-  }
+  // 匹配 kuaishou.com/short-video/{id} 格式的链接
+  const work = /(?:^|\.)(?:kuaishou\.com\/short-video|(?:gifshow|chenzhongtech)\.com\/fw\/photo)\/([\w-]+)\/?$/
+  const photoId = link.searchParams.get('photoId') || work.exec(link.hostname + link.pathname)?.[1]
+  if (!photoId) throw new Error('无法获取作品ID')
+
+  const result = { type: 'one_work' as const, photoId }
+  if (log) logger.debug(result)
   return result
 }

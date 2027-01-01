@@ -33,12 +33,13 @@ import {
   resolveDouyinShareCommandResult
 } from '@/platform/douyin/share/shareCommand'
 import { fetchKuaishouData, getKuaishouID, Kuaishou } from '@/platform/kuaishou'
+import { kuaishouLink } from '@/platform/kuaishou/link'
 import { getXiaohongshuID, Xiaohongshu } from '@/platform/xiaohongshu'
 
 const reg = {
   douyin: /(https?:\/\/)?(www|v|jx|m|jingxuan)\.(douyin|iesdouyin)\.com/i,
   bilibili: /(bilibili\.com|b23\.tv|t\.bilibili\.com|bili2233\.cn|\bBV[1-9a-zA-Z]{10}\b|\bav\d+\b)/i,
-  kuaishou: /(快手.*快手|v\.kuaishou\.com|kuaishou\.com)/,
+  kuaishou: kuaishouLink,
   xiaohongshu: /(xiaohongshu\.com|rednote\.com|xhslink\.(?:com|cn))/
 }
 
@@ -200,10 +201,11 @@ const handleBilibili = wrapWithErrorHandler(
 
 // 包装快手处理函数
 const handleKuaishou = wrapWithErrorHandler(
-  async (e) => {
-    const kuaishouUrl = e.msg.replaceAll('\\', '').match(/(https:\/\/v\.kuaishou\.com\/\w+|https:\/\/www\.kuaishou\.com\/f\/[a-zA-Z0-9]+)/g)
+  async (e, next) => {
+    const url = e.msg.replaceAll('\\', '').match(kuaishouLink)?.[0]
+    if (!url) return next()
     const startedAt = Date.now()
-    const iddata = await getKuaishouID(String(kuaishouUrl))
+    const iddata = await getKuaishouID(url)
     const WorkData = await fetchKuaishouData(iddata.type, iddata)
     const kuaishou = new Kuaishou(e, iddata)
     await kuaishou.KuaishouHandler(WorkData)
