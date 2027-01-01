@@ -88,7 +88,7 @@
     "@kkk/richtext": "workspace:*",
     "@outpacelabs/avatars": "^0.6.0",
     "@phosphor-icons/react": "^2.1.10",
-    "@thesvg/icons": "^4.1.11",
+    "@thesvg/icons": "^4.1.12",
     "@types/heic-decode": "^2.0.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
@@ -99,7 +99,7 @@
     "heic-decode": "^2.1.0",
     "highlight.js": "^11.13.0",
     "jpeg-js": "^0.4.4",
-    "lucide-react": "^1.96.0",
+    "lucide-react": "^1.98.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-icons": "^5.7.0",
@@ -131,5 +131,5 @@
     "web": "./lib/web.config.js",
     "ts-web": "./src/web.config.ts"
   },
-  "timestamp": "2026-12-29T21:14:26.889Z"
+  "timestamp": "2027-01-01T18:18:54.092Z"
 }
