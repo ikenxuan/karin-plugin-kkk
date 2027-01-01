@@ -37,10 +37,11 @@ export function pickKuaishouImages(work: KuaishouVideoWorkResponse): string[] | 
 
   if (photo?.photoType !== 'SINGLE_PICTURE') return undefined
   const urls = [photo.coverUrls, photo.webpCoverUrls].flatMap((items) => (Array.isArray(items) ? items.map((item) => item?.url) : []))
-  const safe = urls.filter((url) => {
-    if (typeof url !== 'string' || !URL.canParse(url)) return false
-    const parsed = new URL(url)
-    return parsed.protocol === 'https:' && !parsed.username && !parsed.password && !parsed.port && imageHost.test(parsed.hostname)
-  })
-  return [pickImage(safe)].filter(Boolean)
+  return [pickImage(urls.filter(isKuaishouImageUrl))].filter(Boolean)
+}
+
+export function isKuaishouImageUrl(url: unknown): url is string {
+  if (typeof url !== 'string' || !URL.canParse(url)) return false
+  const parsed = new URL(url)
+  return parsed.protocol === 'https:' && !parsed.username && !parsed.password && !parsed.port && imageHost.test(parsed.hostname)
 }

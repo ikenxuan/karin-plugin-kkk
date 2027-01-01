@@ -1,4 +1,5 @@
 import type { KuaishouVideoWorkResponse } from '@ikenxuan/amagi'
+import { format } from 'date-fns'
 import { common, type Message, segment } from 'node-karin'
 
 import type { ParseWorkType } from '@/module/db/statistics'
@@ -7,10 +8,11 @@ import { Config } from '@/module/utils/config/Config'
 import { processImageUrls } from '@/module/utils/media/ImageHelper'
 import { extractTotalBytesFromHeaders, Networks } from '@/module/utils/Network'
 import { Render } from '@/module/utils/Render'
+import { logger } from '@/module/utils/runtime/logger'
 import type { ExtendedKuaishouOptionsType, KuaishouDataTypes } from '@/types'
 
 import { kuaishouComments } from './comments'
-import { pickKuaishouImages } from './gallery'
+import { isKuaishouImageUrl, pickKuaishouImages } from './gallery'
 import type { KuaishouDataResult, KuaishouOneWorkPayload } from './getdata'
 
 /**
@@ -66,7 +68,30 @@ export class Kuaishou extends Base {
       this.e.reply('检测到快手链接，开始解析')
     }
     if (images) {
-      const paths = await processImageUrls(images, work.photo.caption)
+      const { photo } = work
+      try {
+        const { timestamp, photoId } = photo
+        const poster = await Render(this.e, 'kuaishou/image-work', {
+          images,
+          userName: photo.userName,
+          headUrl: isKuaishouImageUrl(photo.headUrl) ? photo.headUrl : photo.headUrls?.find(({ url }) => isKuaishouImageUrl(url))?.url,
+          kwaiId: photo.kwaiId,
+          caption: photo.caption,
+          createTime:
+            Number.isSafeInteger(timestamp) && timestamp > 0
+              ? format(timestamp < 1e11 ? timestamp * 1000 : timestamp, 'yyyy-MM-dd HH:mm')
+              : undefined,
+          shareUrl: photoId ? `https://www.kuaishou.com/short-video/${encodeURIComponent(photoId)}` : undefined,
+          viewCount: photo.viewCount,
+          likeCount: photo.likeCount,
+          commentCount: photo.commentCount,
+          shareCount: photo.shareCount
+        })
+        if (poster.length) await this.e.reply(poster)
+      } catch {
+        logger.warn('[快手] 图文海报发送失败，继续发送原图')
+      }
+      const paths = await processImageUrls(images, photo.caption)
       const messages = paths.map((path) => segment.image(path))
       if (messages.length === 1) {
         await this.e.reply(messages[0])
