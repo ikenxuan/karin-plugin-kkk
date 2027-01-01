@@ -1,14 +1,18 @@
 import type { KuaishouVideoWorkResponse } from '@ikenxuan/amagi'
-import { type Message } from 'node-karin'
+import { format } from 'date-fns'
+import { common, type Message, segment } from 'node-karin'
 
 import type { ParseWorkType } from '@/module/db/statistics'
 import { Base, downloadVideo } from '@/module/utils/common/Base'
 import { Config } from '@/module/utils/config/Config'
+import { processImageUrls } from '@/module/utils/media/ImageHelper'
 import { extractTotalBytesFromHeaders, Networks } from '@/module/utils/Network'
 import { Render } from '@/module/utils/Render'
+import { logger } from '@/module/utils/runtime/logger'
 import type { ExtendedKuaishouOptionsType, KuaishouDataTypes } from '@/types'
 
 import { kuaishouComments } from './comments'
+import { isKuaishouImageUrl, pickKuaishouImages } from './gallery'
 import type { KuaishouDataResult, KuaishouOneWorkPayload } from './getdata'
 
 /**
@@ -19,8 +23,8 @@ import type { KuaishouDataResult, KuaishouOneWorkPayload } from './getdata'
  * （`defaultSelect` 是平台自己标的默认清晰度），没有 `manifest` 再回落到单档的
  * `mainMvUrls`。
  *
- * 图集 / 单图作品这两处都是空的（原图在 `atlas` / `single`，本插件目前只解析视频），
- * 所以取不到时返回空串，交给调用方走原有的「不支持解析」分支，而不是拿空串去发请求。
+ * 图集 / 单图作品先从 `atlas` / `photo.coverUrls` 取原图，这里只处理视频。
+ * 取不到时返回空串，交给调用方走原有的「不支持解析」分支，而不是拿空串去发请求。
  * @param work - `kuaishouApi.work` 的响应体
  * @returns 视频直链；取不到时为空串
  */
@@ -35,7 +39,7 @@ export class Kuaishou extends Base {
   type: KuaishouDataTypes[keyof KuaishouDataTypes]
   /**
    * 本次解析的内容形态，供统计埋点读取。
-   * 本插件只解析视频，图集/单图会在下面提前返回，那时保持 undefined。
+   * 图集和单图都记为 gallery，解析失败时保持 undefined。
    */
   workType?: ParseWorkType
   constructor(e: Message, iddata: ExtendedKuaishouOptionsType) {
@@ -45,22 +49,67 @@ export class Kuaishou extends Base {
   }
 
   async KuaishouHandler(data: KuaishouDataResult) {
-    // 入参是 fetchKuaishouData 的联合返回，本插件只解析视频，先收窄到 one_work 那一支：
+    // 入参是 fetchKuaishouData 的联合返回，作品解析先收窄到 one_work 那一支：
     // H5 换形状后所有取值都得靠 tsc 检查，不能再裸读 any
     const payload = data as KuaishouOneWorkPayload
     const work = payload.VideoData
 
     // H5 这条响应没有 `data.visionVideoDetail.status`（那是 PC GraphQL 的字段），
-    // 顶层 `result` 才是接口状态位（1 = 成功）；再加一道「拿不到视频直链」，
-    // 图集 / 单图落到这里也能给出原来那句提示而不是报错
-    const video_url = pickVideoUrl(work)
-    if (work.result !== 1 || !video_url) {
+    // 顶层 `result` 才是接口状态位（1 = 成功）。图片作品没有可用原图时，
+    // 仍给出原来的失败提示，不下载平台合成的视频版。
+    const images = work.result === 1 ? pickKuaishouImages(work) : undefined
+    const video_url = work.result === 1 && !images ? pickVideoUrl(work) : ''
+    if (!images?.length && !video_url) {
       await this.e.reply('不支持解析的视频')
       return true
     }
-    this.workType = 'video'
+    this.workType = images ? 'gallery' : 'video'
     if (Config.app.parseTip) {
       this.e.reply('检测到快手链接，开始解析')
+    }
+    if (images) {
+      const { photo } = work
+      try {
+        const { timestamp, photoId } = photo
+        const poster = await Render(this.e, 'kuaishou/image-work', {
+          images,
+          userName: photo.userName,
+          headUrl: isKuaishouImageUrl(photo.headUrl) ? photo.headUrl : photo.headUrls?.find(({ url }) => isKuaishouImageUrl(url))?.url,
+          kwaiId: photo.kwaiId,
+          caption: photo.caption,
+          createTime:
+            Number.isSafeInteger(timestamp) && timestamp > 0
+              ? format(timestamp < 1e11 ? timestamp * 1000 : timestamp, 'yyyy-MM-dd HH:mm')
+              : undefined,
+          shareUrl: photoId ? `https://www.kuaishou.com/short-video/${encodeURIComponent(photoId)}` : undefined,
+          viewCount: photo.viewCount,
+          likeCount: photo.likeCount,
+          commentCount: photo.commentCount,
+          shareCount: photo.shareCount
+        })
+        if (poster.length) await this.e.reply(poster)
+      } catch {
+        logger.warn('[快手] 图文海报发送失败，继续发送原图')
+      }
+      const paths = await processImageUrls(images, photo.caption)
+      const messages = paths.map((path) => segment.image(path))
+      if (messages.length === 1) {
+        await this.e.reply(messages[0])
+      } else {
+        const { sender, bot, contact } = this.e
+        const forward = common.makeForward(
+          messages,
+          Config.app.fakeForward ? sender.userId : bot.account.selfId,
+          Config.app.fakeForward ? sender.nick : bot.account.name
+        )
+        await bot.sendForwardMsg(contact, forward, {
+          source: '图片合集',
+          summary: `查看${messages.length}张图片`,
+          prompt: '快手图集解析结果',
+          news: [{ text: '点击查看解析结果' }]
+        })
+      }
+      return true
     }
     // 表情接口没换，还是 graphql 那条，`data.visionBaseEmoticons` 两层照旧
     const transformedData = Object.entries(payload.EmojiData.data.visionBaseEmoticons.iconUrls).map(([name, path]) => {

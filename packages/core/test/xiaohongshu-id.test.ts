@@ -19,6 +19,9 @@ describe('小红书和 RedNote 笔记链接', () => {
     [`https://www.xiaohongshu.com/discovery/item/${noteId}`, `https://www.xiaohongshu.com/discovery/item/${noteId}`],
     [`https://www.rednote.com/explore/${noteId}`, `https://www.rednote.com/explore/${noteId}`],
     [`https://www.rednote.com/discovery/item/${noteId}`, `https://www.rednote.com/discovery/item/${noteId}`],
+    [`https://www.xiaohongshu.com/search_result/${noteId}`, `https://www.xiaohongshu.com/search_result/${noteId}`],
+    [`https://www.rednote.com/search_result/${noteId}`, `https://www.rednote.com/search_result/${noteId}`],
+    ['https://xhslink.cn/o/search', `https://www.xiaohongshu.com/search_result/${noteId}`],
     ['https://xhslink.com/abc', `https://www.rednote.com/explore/${noteId}`],
     ['https://xhslink.cn/o/abc', `https://www.rednote.com/discovery/item/${noteId}`]
   ])('解析 %s 的笔记 ID 和分享令牌', async (input, destination) => {

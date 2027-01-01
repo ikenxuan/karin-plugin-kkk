@@ -6,6 +6,49 @@ type IconProps = Omit<SVGProps<SVGSVGElement>, 'width' | 'height'> & {
   weight?: 'fill'
 }
 
+type NoticeIconProps = Omit<SVGProps<SVGSVGElement>, 'width' | 'height'>
+
+/** 根据参考外形绘制的本地实心扩音喇叭，带短手柄；不是官方矢量资源。 */
+export const DouyinAuthorDeclarationIcon = ({ className, ...props }: NoticeIconProps) => (
+  <svg
+    {...props}
+    data-author-declaration-icon=""
+    viewBox="0 0 24 24"
+    width="1em"
+    height="1em"
+    fill="currentColor"
+    xmlns="http://www.w3.org/2000/svg"
+    className={`shrink-0${className ? ` ${className}` : ''}`}
+    aria-hidden="true"
+    focusable="false"
+  >
+    <path d="M4.5 7A2.5 2.5 0 0 0 2 9.5v3A2.5 2.5 0 0 0 4.5 15H10l9.6 4.2a1 1 0 0 0 1.4-.9V3.7a1 1 0 0 0-1.4-.9L10 7H4.5Z" />
+    <path d="M5.5 16h4l1.4 4.1a1 1 0 0 1-.9 1.3H8a1 1 0 0 1-.9-.7L5.5 16Z" />
+  </svg>
+)
+
+/** 本地实心圆提示图标，感叹号镂空，随文字颜色适配明暗主题。 */
+export const DouyinWorkNoticeIcon = ({ className, ...props }: NoticeIconProps) => (
+  <svg
+    {...props}
+    data-work-notice-icon=""
+    viewBox="0 0 24 24"
+    width="1em"
+    height="1em"
+    fill="currentColor"
+    xmlns="http://www.w3.org/2000/svg"
+    className={`shrink-0${className ? ` ${className}` : ''}`}
+    aria-hidden="true"
+    focusable="false"
+  >
+    <path
+      fillRule="evenodd"
+      clipRule="evenodd"
+      d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 4a1.2 1.2 0 0 1 1.2 1.2v5.6a1.2 1.2 0 0 1-2.4 0V7.2A1.2 1.2 0 0 1 12 6Zm0 9.5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Z"
+    />
+  </svg>
+)
+
 const svgProps = (size: number | undefined, { weight: _weight, ...props }: Omit<IconProps, 'size'>) => ({
   width: size,
   height: size,

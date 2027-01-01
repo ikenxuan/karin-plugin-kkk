@@ -25,14 +25,21 @@ import { wrapWithErrorHandler } from '@/module/utils/ErrorHandler'
 import { logger } from '@/module/utils/runtime/logger'
 import { Bilibili, getBilibiliID } from '@/platform/bilibili'
 import { DouYin, getDouyinID } from '@/platform/douyin'
-import { extractDouyinShareCommand, getDouyinShareCommandPatterns, resolveDouyinShareCommand } from '@/platform/douyin/share/shareCommand'
+import {
+  extractDouyinShareCommand,
+  getDouyinShareCommandPatterns,
+  getDouyinShareCommandAid,
+  shouldPreserveDouyinShareFragment,
+  resolveDouyinShareCommandResult
+} from '@/platform/douyin/share/shareCommand'
 import { fetchKuaishouData, getKuaishouID, Kuaishou } from '@/platform/kuaishou'
+import { kuaishouLink } from '@/platform/kuaishou/link'
 import { getXiaohongshuID, Xiaohongshu } from '@/platform/xiaohongshu'
 
 const reg = {
   douyin: /(https?:\/\/)?(www|v|jx|m|jingxuan)\.(douyin|iesdouyin)\.com/i,
   bilibili: /(bilibili\.com|b23\.tv|t\.bilibili\.com|bili2233\.cn|\bBV[1-9a-zA-Z]{10}\b|\bav\d+\b)/i,
-  kuaishou: /(快手.*快手|v\.kuaishou\.com|kuaishou\.com)/,
+  kuaishou: kuaishouLink,
   xiaohongshu: /(xiaohongshu\.com|rednote\.com|xhslink\.(?:com|cn))/
 }
 
@@ -41,7 +48,7 @@ const reg = {
 const passthroughCommandReg = /^#kkk推送全局忽略/
 
 // 口令 hook 只补充消息文本，解析仍走 Karin 的命令分发、权限检查和现有错误处理。
-const douyinCommandResults = new WeakMap<Message, { url: string; awemeId: string; startedAt: number }>()
+const douyinCommandResults = new WeakMap<Message, { url: string; awemeId: string; targetCommentId?: string; startedAt: number }>()
 
 /**
  * 从消息中提取并校验抖音 CDN 播放直链。
@@ -104,6 +111,8 @@ const handleDouyin = wrapWithErrorHandler(
 
     // 判断是否为弹幕解析（通过 #弹幕解析 命令触发）
     const forceBurnDanmaku = /^#?弹幕解析/.test(e.msg)
+    // 只有明确命令从起点选择历史WebCK合同；标题文字或全局dailyWork不抢普通作品来源。
+    const useStoryContract = /^#?日常解析(?:\s|(?=https?:\/\/))/.test(e.msg)
 
     const urlMatch = e.msg.match(/(https?:\/\/[^\s]*\.(douyin|iesdouyin)\.com[^\s]*)/gi)
     if (!urlMatch) {
@@ -114,9 +123,21 @@ const handleDouyin = wrapWithErrorHandler(
     const commandResult = douyinCommandResults.get(e)
     douyinCommandResults.delete(e)
     const resolvedCommand = commandResult?.url === url ? commandResult : undefined
+    if (useStoryContract && !Config.amagi.cookies?.douyin?.trim()) {
+      await e.reply('限时日常直调需要配置有效的网页 Cookie；本次未发起请求')
+      return false
+    }
     const startedAt = resolvedCommand?.startedAt ?? Date.now()
     const iddata = resolvedCommand ? { type: 'one_work' as const, aweme_id: resolvedCommand.awemeId } : await getDouyinID(e, url)
-    const douyin = new DouYin(e, iddata, { forceBurnDanmaku })
+    if (useStoryContract && (iddata?.type !== 'one_work' || typeof iddata.aweme_id !== 'string' || !/^\d+$/.test(iddata.aweme_id))) {
+      await e.reply('限时日常直调仅支持单个作品链接')
+      return false
+    }
+    const douyin = new DouYin(e, iddata, {
+      forceBurnDanmaku,
+      ...(useStoryContract ? { workDetailProfile: 'story38' as const } : {}),
+      ...(resolvedCommand?.targetCommentId ? { targetCommentId: resolvedCommand.targetCommentId } : {})
+    })
     await douyin.DouyinHandler(iddata)
 
     // 记录解析统计
@@ -180,10 +201,11 @@ const handleBilibili = wrapWithErrorHandler(
 
 // 包装快手处理函数
 const handleKuaishou = wrapWithErrorHandler(
-  async (e) => {
-    const kuaishouUrl = e.msg.replaceAll('\\', '').match(/(https:\/\/v\.kuaishou\.com\/\w+|https:\/\/www\.kuaishou\.com\/f\/[a-zA-Z0-9]+)/g)
+  async (e, next) => {
+    const url = e.msg.replaceAll('\\', '').match(kuaishouLink)?.[0]
+    if (!url) return next()
     const startedAt = Date.now()
-    const iddata = await getKuaishouID(String(kuaishouUrl))
+    const iddata = await getKuaishouID(url)
     const WorkData = await fetchKuaishouData(iddata.type, iddata)
     const kuaishou = new Kuaishou(e, iddata)
     await kuaishou.KuaishouHandler(WorkData)
@@ -417,7 +439,7 @@ export const douyinMessageHook = hooks.message(
       return
     }
 
-    const command = extractDouyinShareCommand(e.msg, commandPatterns)
+    const command = extractDouyinShareCommand(e.msg, commandPatterns, shouldPreserveDouyinShareFragment(e.msg))
     if (!command) {
       next()
       return
@@ -425,9 +447,11 @@ export const douyinMessageHook = hooks.message(
 
     const startedAt = Date.now()
     try {
-      const awemeId = await resolveDouyinShareCommand(command)
-      const url = `https://www.douyin.com/video/${awemeId}`
-      douyinCommandResults.set(e, { url, awemeId, startedAt })
+      const capturedBody = extractDouyinShareCommand(e.msg, commandPatterns)
+      const aid = getDouyinShareCommandAid(e.msg)
+      const result = await resolveDouyinShareCommandResult(command, capturedBody, aid ? { aid } : {})
+      const url = `https://www.douyin.com/video/${result.awemeId}`
+      douyinCommandResults.set(e, { url, ...result, startedAt })
       e.msg = `${e.msg}\n${url}`
     } catch (error) {
       const message = error instanceof Error ? error.message : '未知错误'

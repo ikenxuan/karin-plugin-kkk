@@ -1,7 +1,7 @@
 import { setUnicodeEmojiSrcResolver, splitUnicodeEmoji } from '@kkk/richtext'
 import { UserPlusIcon, UsersThreeIcon } from '@phosphor-icons/react'
 import { format } from 'date-fns'
-import { BookOpenText, Clock3, Hash, MapPin } from 'lucide-react'
+import { BookOpenText } from 'lucide-react'
 import React from 'react'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 
@@ -12,6 +12,9 @@ import { DefaultLayout } from '../../../components/DefaultLayout'
 import { QRCodeWithAvatar } from '../../../components/QRCodeWithAvatar'
 import type { PosterProps } from '../../../types/ctx'
 import { DouyinCommentIcon, DouyinFavoriteIcon, DouyinLikeIcon, DouyinShareIcon } from '../../components/Icons'
+import { WorkAuthorAccount } from '../../components/WorkAuthorAccount'
+import { WorkNotices } from '../../components/WorkNotices'
+import { WorkPublication } from '../../components/WorkPublication'
 import type { DouyinArticleWorkData } from './types'
 
 const getTitleClassName = (titleLength: number): string => {
@@ -117,51 +120,28 @@ const DouyinArticleCover: React.FC<PosterProps<DouyinArticleWorkData>> = ({ data
   if (!coverUrl) return null
 
   return (
-    <section className="relative h-360 w-full overflow-hidden">
+    <section className="relative flex min-h-360 w-full flex-col justify-between overflow-hidden">
       <img
         src={coverUrl}
         alt="文章封面"
         className="absolute inset-0 h-full w-full object-cover object-center"
+        fetchPriority="high"
         referrerPolicy="no-referrer"
         crossOrigin="anonymous"
       />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.5)_0%,rgba(0,0,0,0.08)_34%,rgba(0,0,0,0.12)_58%,rgba(0,0,0,0.68)_100%)]"
-      />
-      <div className="absolute inset-x-20 top-18">
+      <div className="relative bg-linear-to-b from-black/65 via-black/55 to-transparent px-20 pt-18 pb-60">
         <DouyinPosterHeader data={data} ctx={ctx} onCover />
       </div>
-      <div className="absolute inset-x-20 bottom-20">
-        <DouyinArticleMeta data={data} ctx={ctx} onCover />
+      <div className="relative bg-linear-to-t from-black/70 via-black/55 to-transparent px-20 pt-80 pb-20">
         <DouyinArticleTitle data={data} ctx={ctx} onCover />
+        <DouyinArticleMeta data={data} ctx={ctx} onCover />
       </div>
     </section>
   )
 }
 
 const DouyinArticleMeta: React.FC<PosterProps<DouyinArticleWorkData> & { onCover?: boolean }> = ({ data, onCover = false }) => (
-  <div
-    className={`mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-[30px] ${onCover ? 'mb-5 font-medium text-white/85' : 'text-foreground/70'}`}
-  >
-    <span className="inline-flex items-center gap-2">
-      <Clock3 size={28} />
-      <span className="select-text">{data.create_time}</span>
-    </span>
-    {data.ip_location && (
-      <span className="inline-flex items-center gap-2">
-        <MapPin size={28} />
-        <span>IP属地：{data.ip_location}</span>
-      </span>
-    )}
-    {data.publish_location && (
-      <span className="inline-flex items-center gap-2">
-        <MapPin size={28} />
-        <span>发布地：{data.publish_location}</span>
-      </span>
-    )}
-    {data.ai_label === '作品含 AI 生成内容' && <span className="select-text">{data.ai_label}</span>}
-    {data.author_declaration && <span className="select-text">{data.author_declaration}</span>}
+  <div className={`mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-[26px] ${onCover ? 'font-medium text-white/85' : 'text-muted'}`}>
     <span className="inline-flex items-center gap-2">
       <BookOpenText size={28} />
       阅读 {data.read_time} 分钟
@@ -184,8 +164,17 @@ const DouyinPosterHeader: React.FC<PosterProps<DouyinArticleWorkData> & { onCove
           crossOrigin="anonymous"
         />
         <div className="min-w-0">
-          <div className={`max-w-165 truncate text-[44px] font-bold leading-tight ${textClassName} select-text`}>{username}</div>
-          {!onCover && <DouyinArticleMeta data={data} ctx={ctx} />}
+          <div
+            className={`max-w-165 min-w-0 whitespace-pre-wrap break-words text-[44px] font-bold leading-tight ${textClassName} select-text [overflow-wrap:anywhere]`}
+          >
+            {username}
+          </div>
+          <WorkPublication
+            time={data.create_time}
+            timestamp={data.create_time_timestamp}
+            location={data.publish_location}
+            className={onCover ? 'mt-3 text-white/90 dark:text-white/90' : 'mt-3'}
+          />
         </div>
       </div>
       <img
@@ -205,6 +194,12 @@ const DouyinArticleTitle: React.FC<PosterProps<DouyinArticleWorkData> & { onCove
     >
       {data.title}
     </h1>
+    <WorkNotices
+      author_declaration={data.author_declaration}
+      platform_notice={data.platform_notice}
+      ai_label={data.ai_label}
+      className={onCover ? 'mt-5 text-white/90 dark:text-white/90' : 'mt-5'}
+    />
   </section>
 )
 
@@ -328,7 +323,10 @@ const DouyinPosterFooter: React.FC<PosterProps<DouyinArticleWorkData>> = ({ data
   ]
 
   return (
-    <footer className="mt-16 flex items-start justify-between gap-16 border-t border-border/40 pt-12 text-foreground">
+    <footer
+      data-work-footer=""
+      className="mt-16 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-16 gap-y-3 border-t border-border/40 pt-12 text-foreground"
+    >
       <div className="min-w-0 flex-1 pt-10">
         <div className="flex items-center gap-6">
           <img
@@ -340,10 +338,7 @@ const DouyinPosterFooter: React.FC<PosterProps<DouyinArticleWorkData>> = ({ data
           />
           <div className="min-w-0">
             <div className="max-w-162.5 truncate text-[48px] font-bold leading-tight text-foreground select-text">{username}</div>
-            <div className="mt-3 flex items-center gap-2 text-[30px] text-foreground/65">
-              <Hash size={28} />
-              <span className="truncate select-text">抖音号: {抖音号}</span>
-            </div>
+            <WorkAuthorAccount account={抖音号} authorIp={data.author_ip_location} />
           </div>
         </div>
 
@@ -367,7 +362,9 @@ const DouyinPosterFooter: React.FC<PosterProps<DouyinArticleWorkData>> = ({ data
         <div className="drop-shadow-2xl">
           <QRCodeWithAvatar value={share_url} avatarUrl={avater_url} useDarkTheme={isDark(ctx)} alt="二维码" className="h-75 w-75" />
         </div>
-        <div className="mt-2 text-[28px] font-bold text-foreground/80">扫码查看作品详情</div>
+      </div>
+      <div data-qr-caption="" className="col-start-2 row-start-2 text-center text-[28px] font-bold leading-[1.4] text-foreground/80">
+        扫码查看作品详情
       </div>
     </footer>
   )
@@ -384,6 +381,7 @@ export const DouyinArticleWork: React.FC<PosterProps<DouyinArticleWorkData>> = R
           <>
             <DouyinPosterHeader {...props} />
             <DouyinArticleTitle {...props} />
+            <DouyinArticleMeta {...props} />
           </>
         )}
         <div className={!getArticleCoverUrl(props.data) ? 'mt-16' : undefined}>

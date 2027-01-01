@@ -86,6 +86,11 @@ describe('智能封面综合色', () => {
     const { resolveCoverTheme } = await loadCoverThemeApi()
 
     await expect(resolveCoverTheme('douyin/video-work', { image_url: coverUrl })).resolves.toEqual({ useDarkTheme })
+    mockState.useDarkTheme = !useDarkTheme
+    const album = { images: [coverUrl, 'https://example.test/second.jpg'] }
+    await expect(resolveCoverTheme('kuaishou/image-work', album)).resolves.toEqual({ useDarkTheme })
+    mockState.theme = 1
+    await expect(resolveCoverTheme('kuaishou/image-work', album)).resolves.toEqual({ useDarkTheme: !useDarkTheme })
   })
 
   it('抖音音乐信息模板使用封面智能主题', async () => {

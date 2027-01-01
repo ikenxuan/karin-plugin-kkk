@@ -91,34 +91,30 @@ describe('抖音评论图片布局', () => {
     expect(html).not.toContain('class="grid grid-cols-3 gap-3 my-6 w-full"')
     expect(html).not.toContain('class="grid grid-cols-2 gap-3 my-6 w-full"')
   })
-  it.each([2, 3])('主评论有 %i 张图片时使用占满可用宽度的三列布局', async (count) => {
+  it.each([2, 3])('主评论有 %i 张图片时平分一行，不显示剩余数量', async (count) => {
     const html = await renderComment({
       commentimages: Array.from({ length: count }, (_, index) => `https://example.test/root-${index + 1}.jpg`)
     })
 
     expect(html).toContain(`class="grid grid-cols-${count} gap-3 my-6 w-full"`)
     expect(imageCount(html)).toBe(count)
+    expect(html).not.toContain('data-comment-image-overflow')
   })
 
-  it('主评论刚好 9 张图片时不显示数量遮罩', async () => {
+  it.each([
+    [9, 6],
+    [11, 8]
+  ])('主评论有 %i 张图片时只预览前三张，并标出剩余 %i 张', async (count, remaining) => {
     const html = await renderComment({
-      commentimages: Array.from({ length: 9 }, (_, index) => `https://example.test/root-${index + 1}.jpg`)
-    })
-
-    expect(imageCount(html)).toBe(9)
-    expect(html).not.toContain('>+1</span>')
-  })
-
-  it('主评论超过 9 张图片时只展示 9 张，并在第 9 张上显示超出数量', async () => {
-    const html = await renderComment({
-      commentimages: Array.from({ length: 11 }, (_, index) => `https://example.test/root-${index + 1}.jpg`)
+      commentimages: Array.from({ length: count }, (_, index) => `https://example.test/root-${index + 1}.jpg`)
     })
 
     expect(html).toContain('class="grid grid-cols-3 gap-3 my-6 w-full"')
-    expect(imageCount(html)).toBe(9)
-    expect(html).toContain('bg-black/50')
-    expect(html).toContain('>+2</span>')
-    expect(html).not.toContain('https://example.test/root-10.jpg')
+    expect(imageCount(html)).toBe(3)
+    expect(html).toContain(`data-comment-image-count="${count}"`)
+    expect(html.replaceAll('<!-- -->', '')).toContain(`>+${remaining}</span>`)
+    expect(html).toContain('https://example.test/root-3.jpg')
+    expect(html).not.toContain('https://example.test/root-4.jpg')
   })
 
   it.each([1, 2])('第 %i 层子评论恰好两张图片时使用占满可用宽度的两列布局', async (depth) => {
@@ -127,44 +123,26 @@ describe('抖音评论图片布局', () => {
     expect(html).toContain('class="grid grid-cols-2 gap-3 my-6 w-full"')
     expect(imageCount(html)).toBe(2)
   })
-  it.each([1, 2])('第 %i 层子评论多图使用三列布局', async (depth) => {
+  it.each([1, 2, 3, 4, 5, 6])('第 %i 层子评论三张图片使用三列，不显示剩余数量', async (depth) => {
     const html = await renderComment({ replyComment: createReplyChain(depth, 3) })
 
     expect(html).toContain('class="grid grid-cols-3 gap-3 my-6 w-full"')
     expect(imageCount(html)).toBe(3)
+    expect(html).not.toContain('data-comment-image-overflow')
   })
 
-  it.each([3, 4])('第 %i 层子评论多图使用两列布局', async (depth) => {
-    const html = await renderComment({ replyComment: createReplyChain(depth, 3) })
+  it.each([
+    [3, 4, 1],
+    [4, 4, 1],
+    [3, 6, 3],
+    [4, 6, 3]
+  ])('第 %i 层子评论有 %i 张图片时预览三张，剩余 %i 张', async (depth, count, remaining) => {
+    const html = await renderComment({ replyComment: createReplyChain(depth, count) })
 
-    expect(html).toContain('class="grid grid-cols-2 gap-3 my-6 w-full"')
+    expect(html).toContain('class="grid grid-cols-3 gap-3 my-6 w-full"')
     expect(imageCount(html)).toBe(3)
-  })
-
-  it.each([3, 4])('第 %i 层子评论刚好 4 张图片时不显示数量遮罩', async (depth) => {
-    const html = await renderComment({ replyComment: createReplyChain(depth, 4) })
-
-    expect(html).toContain('class="grid grid-cols-2 gap-3 my-6 w-full"')
-    expect(imageCount(html)).toBe(4)
-    expect(html).not.toContain('>+1</span>')
-  })
-
-  it.each([3, 4])('第 %i 层子评论超过 4 张时显示剩余数量', async (depth) => {
-    const html = await renderComment({ replyComment: createReplyChain(depth, 6) })
-
-    expect(html).toContain('class="grid grid-cols-2 gap-3 my-6 w-full"')
-    expect(imageCount(html)).toBe(4)
-    expect(html).toContain('bg-black/50')
-    expect(html).toContain('>+2</span>')
-  })
-
-  it.each([5, 6])('第 %i 层子评论按单列显示全部图片，不使用宫格和数量遮罩', async (depth) => {
-    const html = await renderComment({ replyComment: createReplyChain(depth, 3) })
-
-    expect(imageCount(html)).toBe(3)
-    expect(html).not.toContain('class="grid grid-cols-3 gap-3 my-6 w-full"')
-    expect(html).not.toContain('class="grid grid-cols-2 gap-3 my-6 w-full"')
-    expect(html).not.toContain('bg-black/50')
+    expect(html).toContain(`data-comment-image-overflow="${remaining}"`)
+    expect(html.replaceAll('<!-- -->', '')).toContain(`>+${remaining}</span>`)
   })
 })
 

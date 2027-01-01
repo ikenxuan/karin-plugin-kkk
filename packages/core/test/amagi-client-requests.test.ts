@@ -105,14 +105,19 @@ vi.mock('@/module/utils/Network', () => ({
 }))
 
 import { AmagiBase, AmagiError, bilibiliApi, douyinAppApi, getAmagiClient } from '@/module/utils/amagi/client'
+import { handleRiskChallenge } from '@/module/utils/RiskVerify'
 import { fetchDouyinCommentReplies, fetchDouyinComments } from '@/platform/douyin/content/commentApi'
 import { douyinComments } from '@/platform/douyin/content/comments'
 import { getDouyinImageStickerOverlays } from '@/platform/douyin/content/image'
 import { selectDouyinVideoSource } from '@/platform/douyin/content/videoQuality'
 import { fetchDouyinWork } from '@/platform/douyin/content/work'
-import { resolveDouyinShareCommand } from '@/platform/douyin/share/shareCommand'
+import { extractDouyinShareCommand, resolveDouyinShareCommand } from '@/platform/douyin/share/shareCommand'
 
 describe('默认工厂的真实 SDK 请求回归', () => {
+  // 来自既有成功会话 dy-share-settings-probe.json 的第 32 条规则；与 SDK officialRule 一致，不改写字符类。
+  const officialTokenPattern =
+    '[ωω|ÊÊ|ΨΨ|ΘΘ|ππ|ㄍㄍ|ΦΦ|ÑÑ|ŠŠ|▽▽|ÄÄ|ΔΔ|￠￠|ηη|Э|Ю|Я|д|ё|ζ|ξ|ǐ|爱|哈|喽|嗨|嗯|好|么|哒|吗|我|︽︽|∏∏|※※|➝➝|ǚǚ|бб|жж|ˇˇ|êê|йй|¥¥|^^]([0-9a-zA-Z]{11,16})[ωω|ÊÊ|ΨΨ|ΘΘ|ππ|ㄍㄍ|ΦΦ|ÑÑ|ŠŠ|▽▽|ÄÄ|ΔΔ|￠￠|ηη|Э|Ю|Я|д|ё|ζ|ξ|ǐ|爱|哈|喽|嗨|嗯|好|么|哒|吗|我|︽︽|∏∏|※※|➝➝|ǚǚ|бб|жж|ˇˇ|êê|йй|¥¥|^^]'
+
   beforeEach(() => {
     runtime.requests.length = 0
     runtime.bilibiliCode = 0
@@ -153,11 +158,87 @@ describe('默认工厂的真实 SDK 请求回归', () => {
       name: 'AmagiError',
       amagiCode: 'EMPTY_RESPONSE',
       httpStatus: 200,
+      rawError: { raw: '' },
       envelope: { meta: { endpoint: 'douyin.appShareCarrierParse' } }
     })
     expect(runtime.requests).toHaveLength(1)
+    expect(handleRiskChallenge).not.toHaveBeenCalled()
     expect(new URL(runtime.requests[0].url).pathname).toBe('/aweme/share/carrier/parse/')
     expect(new URL(runtime.requests[0].url).searchParams.get('code_info')).toBe('abc123')
+  })
+
+  it('样例甲完整评论分享文案经真实 SDK 保留 NOT_FOUND，不能把平台业务空结果猜成口令失效', async () => {
+    const message =
+      '1 X@X.pm 02/01 :1pm 复制打开抖音极速:/ 版，查看【样例甲】发布作品的评论：测试画面里有3个小图标一起转[黑脸]ǚǚMockCodeA01※※'
+    const command = extractDouyinShareCommand(message, [officialTokenPattern])
+    // 现场只记录了 NOT_FOUND 投影；这是 judge 对 schema 缺失的代表 fixture，不声称重放完整响应。
+    runtime.douyinResponse = () => ({ data: '{"status_code":0,"data":{}}' })
+
+    expect(command).toBe('MockCodeA01')
+    await expect(resolveDouyinShareCommand(command)).rejects.toMatchObject({
+      name: 'AmagiError',
+      amagiCode: 'NOT_FOUND',
+      kind: 'not_found',
+      httpStatus: 200,
+      code: 0,
+      envelope: { meta: { endpoint: 'douyin.appShareCarrierParse', attempts: 1 } }
+    })
+    expect(runtime.requests).toHaveLength(1)
+    const request = runtime.requests[0]
+    const url = new URL(request.url)
+    expect(url.hostname).toBe('aweme.snssdk.com')
+    expect(url.pathname).toBe('/aweme/share/carrier/parse/')
+    expect(Object.fromEntries(url.searchParams)).toEqual({ aid: '1128', carrier_type: '3', code_info: 'MockCodeA01', source_from: '' })
+    expect(request.headers.Cookie).toBeUndefined()
+    expect(request.headers['User-Agent']).not.toBe('web-browser-agent')
+    expect(handleRiskChallenge).not.toHaveBeenCalled()
+  })
+
+  it('乙号完整评论分享文案经真实 SDK 只匿名兑换一次，精确保留平台 detail 作品 ID 和评论 ID 的边界', async () => {
+    const message = '2:/ 02/02 X@z.zX :2pm 复制打开抖音，查看【乙号】发布作品的评论：示例二➝➝MockCodeB02^^'
+    const command = extractDouyinShareCommand(message, [officialTokenPattern])
+    runtime.douyinResponse = () => ({
+      data: '{"status_code":0,"data":{"schema":"aweme://aweme/detail/1000000000000000201?cid=1000000000000000203&share_scene=multi_appid_comment_share"}}'
+    })
+
+    expect(command).toBe('MockCodeB02')
+    await expect(resolveDouyinShareCommand(command)).resolves.toBe('1000000000000000201')
+    expect(runtime.requests).toHaveLength(1)
+    const request = runtime.requests[0]
+    const url = new URL(request.url)
+    expect(url.hostname).toBe('aweme.snssdk.com')
+    expect(url.pathname).toBe('/aweme/share/carrier/parse/')
+    expect(Object.fromEntries(url.searchParams)).toEqual({ aid: '1128', carrier_type: '3', code_info: 'MockCodeB02', source_from: '' })
+    expect(request.headers.Cookie).toBeUndefined()
+    expect(handleRiskChallenge).not.toHaveBeenCalled()
+  })
+
+  it('真实 SDK 的 HTTP 200 空响应后只试一次去外围候选，不触发风控重放', async () => {
+    runtime.douyinResponse = () => ({
+      data:
+        runtime.requests.length === 1
+          ? ''
+          : '{"status_code":0,"data":{"schema":"aweme://aweme/detail/1000000000000000002?cid=1000000000000000003"}}'
+    })
+
+    await expect(resolveDouyinShareCommand('︽︽TestShareCode12➝➝')).resolves.toBe('1000000000000000002')
+    expect(runtime.requests).toHaveLength(2)
+    expect(runtime.requests.map(({ url }) => new URL(url).pathname)).toEqual(['/aweme/share/carrier/parse/', '/aweme/share/carrier/parse/'])
+    expect(runtime.requests.map(({ url }) => new URL(url).searchParams.get('code_info'))).toEqual([
+      '︽︽TestShareCode12➝➝',
+      'TestShareCode12'
+    ])
+    expect(handleRiskChallenge).not.toHaveBeenCalled()
+  })
+
+  it.each([403, 429])('真实 HTTP %s 空响应不换候选，也不触发风控重放', async (status) => {
+    runtime.douyinResponse = () => ({ data: '', status })
+
+    await expect(resolveDouyinShareCommand('︽︽TestShareCode12➝➝')).rejects.toMatchObject({ name: 'AmagiError', httpStatus: status })
+    expect(runtime.requests).toHaveLength(1)
+    expect(new URL(runtime.requests[0].url).pathname).toBe('/aweme/share/carrier/parse/')
+    expect(new URL(runtime.requests[0].url).searchParams.get('code_info')).toBe('︽︽TestShareCode12➝➝')
+    expect(handleRiskChallenge).not.toHaveBeenCalled()
   })
 
   it('真实 auth 端点失败转成 AmagiError，原始客户端仍返回失败信封', async () => {
@@ -214,6 +295,29 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
   beforeEach(() => {
     runtime.requests.length = 0
     runtime.douyinResponse = undefined
+  })
+
+  it('正常图文主动使用真实Web-App来源，不被普通CN网页详情短路', async () => {
+    const stickerlessAlbum = { ...work, aweme_type: 68, images: [{ url_list: ['https://media.example.test/image.jpg'] }] }
+    runtime.douyinResponse = (url) => ({
+      data: {
+        status_code: 0,
+        aweme_detail:
+          url.searchParams.get('aid') === '1128'
+            ? { ...stickerlessAlbum, region: 'CN', city: '510600', ip_attribution: '四川', aweme_type: 68 }
+            : { ...stickerlessAlbum, region: 'CN' }
+      }
+    })
+
+    const { data } = await fetchDouyinWork(api(), awemeId, { webAppSource: 'web-cookie' })
+    expect(data.aweme_detail).toMatchObject({ city: '510600', ip_attribution: '四川', region: 'CN', aweme_type: 68 })
+    expect(platformRequests()).toHaveLength(1)
+    expect(new URL(platformRequests()[0].url).hostname).toBe('aweme.snssdk.com')
+    expect(new URL(platformRequests()[0].url).pathname).toBe('/aweme/v1/aweme/detail/')
+    expect(new URL(platformRequests()[0].url).searchParams.has('a_bogus')).toBe(false)
+    expect(platformRequests()[0].headers.Cookie).toBe('sessionid=web-test')
+    expect(platformRequests()[0].headers['User-Agent']).toContain('com.ss.android.ugc.aweme/400700')
+    noSigner()
   })
 
   it('移动 Web 扩展详情与桌面 Web 完整码率合并后，仍选出相同视频源', async () => {
@@ -430,6 +534,62 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
     noSigner()
   })
 
+  it('显式Web-App评论风险不进入验证码轮询或重放', async () => {
+    runtime.douyinResponse = () => ({ data: { status_code: 0, verify_center_decision_conf: { verify_hit: true } } })
+    const challenge = vi.mocked(handleRiskChallenge)
+    challenge.mockClear()
+    await expect(fetchDouyinComments(api(), { aweme_id: awemeId, number: 1 }, false, true, 'web-cookie')).rejects.toMatchObject({
+      kind: 'risk'
+    })
+    expect(platformRequests()).toHaveLength(1)
+    expect(challenge).not.toHaveBeenCalled()
+    noSigner()
+  })
+
+  it('Web-App来源的主评论和回复保留多张图及AI原值，均用同一网页Cookie和App UA', async () => {
+    const images = [
+      { origin_url: { url_list: ['https://media.example.test/one.jpg'] }, is_ai_image: false },
+      {
+        origin_url: { url_list: ['https://media.example.test/two.jpg'] },
+        is_ai_image: true,
+        ai_source_type: 0,
+        ai_url: { uri: 'ai-resource', url_list: ['https://media.example.test/ai.jpg'], width: 100, height: 100 }
+      }
+    ]
+    runtime.douyinResponse = (url) => ({
+      data: {
+        status_code: 0,
+        has_more: 0,
+        cursor: 0,
+        comments: [
+          {
+            cid: url.pathname.includes('reply') ? 'reply' : 'root',
+            aweme_id: awemeId,
+            text: '',
+            user: { nickname: '图片用户' },
+            digg_count: 1,
+            image_list: images,
+            is_ai_image: true
+          }
+        ]
+      }
+    })
+    const page = await fetchDouyinComments(api(), { aweme_id: awemeId, number: 1 }, false, false, 'web-cookie')
+    const parsed = await douyinComments(page.result.data, [], page.options)
+    expect(parsed.CommentsData[0].commentimages).toHaveLength(2)
+    expect(parsed.CommentsData[0].commentImageAiFlags).toEqual([false, true])
+    expect(parsed.CommentsData[0].replyComment?.[0].image_list).toHaveLength(2)
+    expect(parsed.CommentsData[0].replyComment?.[0].imageAiFlags).toEqual([false, true])
+    expect(parsed.CommentsData[0].replyComment?.[0].imageAiSourceTypes).toEqual([undefined, 0])
+    expect(platformRequests()).toHaveLength(2)
+    for (const request of platformRequests()) {
+      expect(request.headers['User-Agent']).toContain('com.ss.android.ugc.aweme/40709900')
+      expect(request.headers.Cookie).toBe('sessionid=web-test')
+      expect(new URL(request.url).hostname).toBe('www.douyin.com')
+    }
+    noSigner()
+  })
+
   it.each([403, 429])('桌面 Web 返回 HTTP %i 时保留移动 Web 原图，不调用 App 补贴字', async (status) => {
     runtime.douyinResponse = (_, mobile) => (mobile ? { data: { status_code: 0, aweme_detail: stickerlessAlbum } } : { status, data: {} })
 
@@ -444,13 +604,31 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
     noSigner()
   })
 
+  it('普通 Web 图集补贴字失败时保留原图，不重复请求', async () => {
+    runtime.douyinResponse = (url) => ({
+      data: { status_code: 0, aweme_detail: url.pathname.includes('/web/') ? stickerlessAlbum : null }
+    })
+    const { data } = await fetchDouyinWork(api(), awemeId, { appFallback: true, supplementImageStickers: true })
+    expect(platformRequests().map(({ url }) => new URL(url).pathname)).toEqual(['/aweme/v1/web/aweme/detail/', '/aweme/v1/aweme/detail/'])
+    expect(data.aweme_detail.images).toMatchObject(stickerlessAlbum.images)
+    expect(data.aweme_detail.interaction_stickers).toBeNull()
+  })
+
   it('两个 Web 详情都缺贴字时只调用一次 App 补贴字', async () => {
+    const images = [
+      { ...stickerlessAlbum.images[0], width: 1440, height: 1918 },
+      { uri: 'image-2', clip_type: 2, width: 1440, height: 2890, url_list: ['https://example.test/web-2.jpg'] }
+    ]
     const appAlbum = {
       ...stickerlessAlbum,
+      images: [
+        { ...images[1], width: 720, height: 1445, url_list: ['https://example.test/app-2.jpg'] },
+        { ...images[0], width: 720, height: 959, url_list: ['https://example.test/app-1.jpg'] }
+      ],
       interaction_stickers: [{ image_index: 0, track_info: '[{"x":0.1,"y":0.2,"w":0.3,"h":0.1}]', tag_interaction: { title: '贴字' } }]
     }
     runtime.douyinResponse = (url) => ({
-      data: { status_code: 0, aweme_detail: url.pathname === '/aweme/v1/aweme/detail/' ? appAlbum : stickerlessAlbum }
+      data: { status_code: 0, aweme_detail: url.pathname === '/aweme/v1/aweme/detail/' ? appAlbum : { ...stickerlessAlbum, images } }
     })
 
     const { data } = await fetchDouyinWork(api(), awemeId, { preferMobile: true, appFallback: true, supplementImageStickers: true })
@@ -461,7 +639,9 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
       '/aweme/v1/web/aweme/detail/',
       '/aweme/v1/aweme/detail/'
     ])
-    expect(getDouyinImageStickerOverlays(detail.interaction_stickers, detail.images?.[0].interaction_stickers, 0)[0]?.text).toBe('贴字')
+    expect(detail.images).toMatchObject(images)
+    expect(getDouyinImageStickerOverlays(detail.interaction_stickers, detail.images?.[0].interaction_stickers, 0)).toEqual([])
+    expect(getDouyinImageStickerOverlays(detail.interaction_stickers, detail.images?.[1].interaction_stickers, 1)[0]?.text).toBe('贴字')
   })
 
   it('仅用 Web Cookie 从 aweme/awemeId 详情补贴字，按 URI 归回 Web 图片', async () => {
@@ -598,6 +778,30 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
     expect(platformRequests()).toHaveLength(1)
     expect(new URL(platformRequests()[0].url).searchParams.get('carrier_type')).toBe('3')
     expect(new URL(platformRequests()[0].url).searchParams.get('code_info')).toBe(input)
+    noSigner()
+  })
+
+  it('评论分享经真实 SDK 解析后使用 detail 路径的作品 ID，不把 cid 当作品', async () => {
+    runtime.douyinResponse = () => ({
+      data: {
+        status_code: 0,
+        data: {
+          schema:
+            'aweme://aweme/detail/1000000000000000101?cid=1000000000000000102&enter_from=comment_long_press&aweme_type=68&share_scene=multi_appid_comment_share',
+          share_scene: 'multi_appid_comment_share'
+        }
+      }
+    })
+
+    await expect(resolveDouyinShareCommand('FixtureCode01')).resolves.toBe('1000000000000000101')
+    expect(platformRequests()).toHaveLength(1)
+    const request = platformRequests()[0]
+    const url = new URL(request.url)
+    expect(url.pathname).toBe('/aweme/share/carrier/parse/')
+    expect(url.searchParams.get('carrier_type')).toBe('3')
+    expect(url.searchParams.get('code_info')).toBe('FixtureCode01')
+    expect(request.headers.Cookie).toBeUndefined()
+    expect(request.headers.Authorization).toBeUndefined()
     noSigner()
   })
 

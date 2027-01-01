@@ -30,6 +30,7 @@ import { processPostList } from './post'
 import { processRecommendList } from './recommend'
 import { renderFavoriteImage, renderLiveImage, renderRecommendImage, renderWorkImage } from './render'
 import { type DouyinPushItem, type DouyinWorkPushItem, type WillBePushList } from './types'
+import { refreshDouyinPushWork } from './work'
 
 // Re-export types for backward compatibility
 export type { DouyinPushItem, DouyinWorkPushItem }
@@ -220,7 +221,7 @@ export class DouYinpush extends Base {
     if (Object.keys(data).length === 0) return true
 
     for (const awemeId in data) {
-      const pushItem = data[awemeId]
+      let pushItem = data[awemeId]
       const actualAwemeId = awemeId.replace(/^(post|favorite|recommend|live)_/, '') // 移除推送类型前缀
       const shareUrl =
         pushItem.pushType === 'live'
@@ -251,9 +252,22 @@ export class DouYinpush extends Base {
         ${logger.cyan('分享链接')}: ${logger.green(shareUrl)}
         `)
 
+      const skip = await skipDynamic(pushItem)
+      if (!skip && pushItem.pushType !== 'live') {
+        const source = Config.amagi.cookies?.douyin?.trim() ? 'web-cookie' : 'web-guest'
+        try {
+          pushItem = await refreshDouyinPushWork(this.amagi.douyin, pushItem, actualAwemeId, source)
+        } catch (error) {
+          const failure = error as { amagiCode?: string; httpStatus?: number; kind?: string }
+          if (failure.amagiCode === 'NOT_FOUND' && failure.kind !== 'risk' && failure.httpStatus !== 403 && failure.httpStatus !== 429) {
+            logger.warn(`作品 ${actualAwemeId} 的 Web-App 详情不可用，跳过本作品`)
+            continue
+          }
+          throw error
+        }
+      }
       const Detail_Data = pushItem.Detail_Data
       const workTypeInfo = getWorkTypeInfo(Detail_Data)
-      const skip = await skipDynamic(pushItem)
       if (skip) {
         logger.warn(`作品 https://www.douyin.com/video/${actualAwemeId} 已被处理，跳过`)
       }
@@ -381,8 +395,6 @@ export class DouYinpush extends Base {
             logger.debug(`开始解析作品，类型为：${getWorkTypeDisplayName(workTypeInfo)}`)
             // 如果新作品是视频
             if (workTypeInfo.isVideo && Detail_Data.video) {
-              /** 默认视频下载地址 */
-              let downloadUrl = buildDouyinPlayUrl(Detail_Data.video.play_addr)
               // 根据配置文件自动选择分辨率
               logger.debug(`开始排除不符合条件的视频分辨率；\n
                     共拥有${logger.yellow(Detail_Data.video.bit_rate.length)}个视频源\n
@@ -395,7 +407,8 @@ export class DouYinpush extends Base {
                 logger.warn(`作品 ${Detail_Data.aweme_id} 没有可用视频源，跳过视频推送`)
               } else {
                 logger.debug('获取精确下载地址')
-                downloadUrl = await new Networks({
+                /** 默认视频下载地址 */
+                const downloadUrl = await new Networks({
                   url: videoObj.play_addr.url_list[0],
                   headers: douyinBaseHeaders
                 }).getLongLink()

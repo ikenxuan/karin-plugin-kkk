@@ -8,18 +8,19 @@ import {
   type RichTextDocument,
   type RichTextNode
 } from '@kkk/richtext'
-import { getDouyinAuthorDeclaration, getDouyinWorkAiLabel } from '@template/template/douyin/components/work-notice'
+import { getDouyinAuthorDeclaration, getDouyinWorkAiLabel, getDouyinWorkNotice } from '@template/template/douyin/components/work-notice'
 import type { ImageElement, Message } from 'node-karin'
 
 import { douyinWebApi } from '@/module/utils/amagi/client'
 import { Count } from '@/module/utils/common/Common'
 import { Render } from '@/module/utils/Render'
+import { getDouyinAuthorIpLocation, getDouyinMatchingAuthorProfile } from '@/platform/douyin/content/authorLocation'
 import { pickChromiumImageUrl, processDouyinImageUrl, resolveDouyinWorkCoverUrl } from '@/platform/douyin/content/image'
 import { type dyVideo, formatDouyinQualityLabel } from '@/platform/douyin/content/videoQuality'
 import type { DouyinAwemeImage, DouyinLiveDetailData, DouyinTextExtra, DouyinWorkDetailData } from '@/platform/douyin/types'
 
 import { DouyinWorkMainType, type DouyinWorkTypeInfo, getWorkTypeInfo } from '../content/workType'
-import { resolveDouyinWorkPublication } from '../publication'
+import { formatDouyinPublishLocation, resolveDouyinWorkPublication } from '../publication'
 
 /** 作品作者或订阅者用户对象（aweme author 与用户主页 user 的联合） */
 type DouyinUserLike = DouyinWorkDetailData['author'] | DouyinUserProfileResponse['user']
@@ -529,7 +530,8 @@ export const renderWorkImage = async (options: RenderWorkImageOptions): Promise<
   const coverUrl = await resolveDouyinWorkCoverUrl(workTypeInfo, Detail_Data)
   const publication = resolveDouyinWorkPublication(Detail_Data)
   const formatTime = publication.create_time_text ?? '发布时间未知'
-  const user = Detail_Data.user_info?.user ?? Detail_Data.author
+  const user =
+    getDouyinMatchingAuthorProfile(Detail_Data.author, Detail_Data.author_user_info, Detail_Data.user_info)?.user ?? Detail_Data.author
   if (!user) return []
   const userDouyinId = douyinId(user)
   const avatarUrl = getUserAvatar(user) || getUserAvatar(Detail_Data.author)
@@ -540,22 +542,40 @@ export const renderWorkImage = async (options: RenderWorkImageOptions): Promise<
   switch (workTypeInfo.mainType) {
     case DouyinWorkMainType.ARTICLE: {
       const articleInfo = Detail_Data.article_info
-      if (!articleInfo) return []
-      const content = JSON.parse(articleInfo.article_content)
-      const fe_data = JSON.parse(articleInfo.fe_data)
+      // 平台文章身份与正文是否完整分离，缺损JSON不改判图文、不传undefined给Markdown模板。
+      const parseArticleField = (value: unknown): Record<string, unknown> => {
+        if (typeof value !== 'string') return {}
+        try {
+          const parsed: unknown = JSON.parse(value)
+          return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {}
+        } catch {
+          return {}
+        }
+      }
+      const content = parseArticleField(articleInfo?.article_content)
+      const fe_data = parseArticleField(articleInfo?.fe_data)
+      const markdown =
+        typeof content.markdown === 'string' && content.markdown.trim()
+          ? content.markdown
+          : typeof content.long_article_abstract === 'string' && content.long_article_abstract.trim()
+            ? content.long_article_abstract
+            : '正文未取得'
       return await Render(e, 'douyin/article-work', {
-        title: articleInfo.article_title,
-        markdown: content.markdown,
+        title: articleInfo?.article_title || Detail_Data.desc || '文章作品',
+        markdown,
         cover_url: await processDouyinImageUrl(coverUrl).catch(() => coverUrl),
-        images: fe_data.image_list || [],
-        read_time: fe_data.read_time || 0,
+        images: Array.isArray(fe_data.image_list) ? fe_data.image_list : [],
+        read_time: typeof fe_data.read_time === 'number' && Number.isFinite(fe_data.read_time) ? fe_data.read_time : 0,
         dianzan: Count(Detail_Data.statistics.digg_count),
         pinglun: Count(Detail_Data.statistics.comment_count),
         shouchang: Count(Detail_Data.statistics.collect_count),
         share: Count(Detail_Data.statistics.share_count),
         create_time: formatTime,
+        create_time_timestamp: publication.create_time ?? undefined,
+        author_ip_location: getDouyinAuthorIpLocation(Detail_Data),
         ip_location: publication.ip_location ?? undefined,
-        publish_location: publication.publish_location ?? undefined,
+        publish_location: formatDouyinPublishLocation(publication),
+        platform_notice: getDouyinWorkNotice(Detail_Data),
         ai_label: getDouyinWorkAiLabel(Detail_Data),
         author_declaration: getDouyinAuthorDeclaration(Detail_Data),
         avater_url: avatarUrl,
@@ -577,8 +597,10 @@ export const renderWorkImage = async (options: RenderWorkImageOptions): Promise<
         image_url: coverUrl,
         title,
         desc: emptyDesc,
+        author_ip_location: getDouyinAuthorIpLocation(Detail_Data),
         ip_location: publication.ip_location ?? undefined,
-        publish_location: publication.publish_location ?? undefined,
+        publish_location: formatDouyinPublishLocation(publication),
+        platform_notice: getDouyinWorkNotice(Detail_Data),
         ai_label: getDouyinWorkAiLabel(Detail_Data),
         author_declaration: getDouyinAuthorDeclaration(Detail_Data),
         create_time_text: publication.create_time_text ?? '发布时间未知',
@@ -630,8 +652,10 @@ export const renderWorkImage = async (options: RenderWorkImageOptions): Promise<
         image_list: buildImageList(Detail_Data.images, cover),
         title,
         desc: richDesc,
+        author_ip_location: getDouyinAuthorIpLocation(Detail_Data),
         ip_location: publication.ip_location ?? undefined,
-        publish_location: publication.publish_location ?? undefined,
+        publish_location: formatDouyinPublishLocation(publication),
+        platform_notice: getDouyinWorkNotice(Detail_Data),
         ai_label: getDouyinWorkAiLabel(Detail_Data),
         author_declaration: getDouyinAuthorDeclaration(Detail_Data),
         create_time_text: publication.create_time_text ?? '发布时间未知',
@@ -684,7 +708,7 @@ export const renderFavoriteImage = async (options: RenderFavoriteRecommendOption
   const publication = resolveDouyinWorkPublication(Detail_Data)
   const workTypeInfo = getWorkTypeInfo(Detail_Data)
   const coverUrl = await resolveDouyinWorkCoverUrl(workTypeInfo, Detail_Data)
-  const authorUserInfo = Detail_Data.author_user_info
+  const authorUserInfo = getDouyinMatchingAuthorProfile(Detail_Data.author, Detail_Data.author_user_info)
   const subscriberUser = Detail_Data.user_info.user
 
   return await Render(e, 'douyin/favorite-list', {
@@ -696,8 +720,11 @@ export const renderFavoriteImage = async (options: RenderFavoriteRecommendOption
     shouchang: Count(Detail_Data.statistics.collect_count),
     tuijian: Count(Detail_Data.statistics.recommend_count),
     create_time: publication.create_time_text ?? '发布时间未知',
+    create_time_timestamp: publication.create_time ?? undefined,
+    author_ip_location: getDouyinAuthorIpLocation(Detail_Data),
     ip_location: publication.ip_location ?? undefined,
-    publish_location: publication.publish_location ?? undefined,
+    publish_location: formatDouyinPublishLocation(publication),
+    platform_notice: getDouyinWorkNotice(Detail_Data),
     ai_label: getDouyinWorkAiLabel(Detail_Data),
     author_declaration: getDouyinAuthorDeclaration(Detail_Data),
     liker_username: remark,
@@ -721,7 +748,7 @@ export const renderRecommendImage = async (options: RenderFavoriteRecommendOptio
   const publication = resolveDouyinWorkPublication(Detail_Data)
   const workTypeInfo = getWorkTypeInfo(Detail_Data)
   const coverUrl = await resolveDouyinWorkCoverUrl(workTypeInfo, Detail_Data)
-  const authorUserInfo = Detail_Data.author_user_info
+  const authorUserInfo = getDouyinMatchingAuthorProfile(Detail_Data.author, Detail_Data.author_user_info)
   const recommenderUser = Detail_Data.user_info.user
 
   return await Render(e, 'douyin/recommend-list', {
@@ -733,8 +760,11 @@ export const renderRecommendImage = async (options: RenderFavoriteRecommendOptio
     shouchang: Count(Detail_Data.statistics.collect_count),
     tuijian: Count(Detail_Data.statistics.recommend_count),
     create_time: publication.create_time_text ?? '发布时间未知',
+    create_time_timestamp: publication.create_time ?? undefined,
+    author_ip_location: getDouyinAuthorIpLocation(Detail_Data),
     ip_location: publication.ip_location ?? undefined,
-    publish_location: publication.publish_location ?? undefined,
+    publish_location: formatDouyinPublishLocation(publication),
+    platform_notice: getDouyinWorkNotice(Detail_Data),
     ai_label: getDouyinWorkAiLabel(Detail_Data),
     author_declaration: getDouyinAuthorDeclaration(Detail_Data),
     recommender_username: remark,

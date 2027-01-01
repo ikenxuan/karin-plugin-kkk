@@ -22,6 +22,7 @@ import { Config } from '@/module/utils/config/Config'
 import { processImageUrl } from '@/module/utils/media/ImageHelper'
 import { buildGoogleMotionPhoto } from '@/module/utils/media/MotionPhoto'
 import { logger } from '@/module/utils/runtime/logger'
+import { completeDouyinCommentEmojis } from '@/platform/douyin/emoji-resources/store'
 
 import { fetchDouyinCommentReplies, type DouyinCommentOptions } from './commentApi'
 import { pickChromiumImageUrl, processDouyinImageUrl } from './image'
@@ -413,6 +414,10 @@ export const douyinComments = async (
   const imageUrls: string[] = []
   const imageMedia: DouyinCommentImageMedia[] = []
   if (!data.comments || data.comments.length === 0) return { CommentsData: [], image_url: [], image_media: [] }
+  const emojiData = completeDouyinCommentEmojis(
+    emojidata,
+    data.comments.map((comment) => comment.text)
+  )
   let id = 1
   for (const comment of data.comments) {
     const cid = comment.cid
@@ -430,7 +435,7 @@ export const douyinComments = async (
     const userintextlongid = extractMentionSecUids(textExtra)
     const search_text = extractSearchText(textExtra)
     const searchTokens = extractSearchTokens(textExtra, text)
-    const richText = await buildDouyinRichText(text, emojidata, userintextlongid, searchTokens)
+    const richText = await buildDouyinRichText(text, emojiData, userintextlongid, searchTokens)
 
     // 逐张处理图片，并保持 AI 字段、Live Photo 标记与成功处理的图片顺序一致。
     const processedCommentImageMedia = await processCommentImageMedia(commentImageMedia)
@@ -454,21 +459,24 @@ export const douyinComments = async (
       imageMedia.push({ imageUrl: sticker })
     }
 
-    const replyComment = await fetchDouyinCommentReplies(
-      { web: douyinWebApi, app: douyinAppApi },
-      { aweme_id, comment_id: cid, number: Config.douyin.subCommentLimit },
-      options
-    )
+    const replyComment = options.skipReplies
+      ? undefined
+      : await fetchDouyinCommentReplies(
+          { web: douyinWebApi, app: douyinAppApi },
+          { aweme_id, comment_id: cid, number: Config.douyin.subCommentLimit },
+          options
+        )
 
     const replyComments: DouyinReplyCommentItem[] = []
 
-    if (replyComment.data.comments && replyComment.data.comments.length > 0) {
+    if (replyComment?.data.comments && replyComment.data.comments.length > 0) {
       for (const reply of replyComment.data.comments as unknown as DyReplyComment[]) {
         // 生成树里回复的 image_list 是 null（样本没录到带图的回复），见 DyReplyWithImages
         const replyItem = reply as unknown as DyReplyWithImages
         const replyUserintextlongid = extractMentionSecUids(replyItem.text_extra)
         const replySearchTokens = extractSearchTokens(replyItem.text_extra, replyItem.text)
-        const replyRichText = await buildDouyinRichText(replyItem.text, emojidata, replyUserintextlongid, replySearchTokens)
+        const replyEmojiData = completeDouyinCommentEmojis(emojiData, [replyItem.text])
+        const replyRichText = await buildDouyinRichText(replyItem.text, replyEmojiData, replyUserintextlongid, replySearchTokens)
 
         // 处理回复评论的图片列表
         const replyImageMedia = getCommentImageMedia(replyItem.image_list)

@@ -1,8 +1,6 @@
 import { extractRichTextPlainText, renderRichTextToReact } from '@kkk/richtext'
-import { MapPinIcon, MusicNoteIcon, PlayIcon, UserPlusIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react'
-import { format, formatDistanceToNow, fromUnixTime } from 'date-fns'
-import { zhCN } from 'date-fns/locale'
-import { Clock3, Hash } from 'lucide-react'
+import { MusicNoteIcon, PlayIcon, UserPlusIcon, UsersIcon, UsersThreeIcon } from '@phosphor-icons/react'
+import { format } from 'date-fns'
 import React from 'react'
 
 import { isDark } from '../../../../utils/theme'
@@ -12,6 +10,9 @@ import { GlowImage, GlowText } from '../../../components/GlowImage'
 import { QRCodeWithAvatar } from '../../../components/QRCodeWithAvatar'
 import type { PosterProps } from '../../../types/ctx'
 import { DouyinCommentIcon, DouyinFavoriteIcon, DouyinLikeIcon, DouyinShareIcon } from '../../components/Icons'
+import { WorkAuthorAccount } from '../../components/WorkAuthorAccount'
+import { WorkNotices } from '../../components/WorkNotices'
+import { WorkPublication } from '../../components/WorkPublication'
 import type { DouyinVideoWorkData } from './types'
 
 const getTitleClassName = (titleLength: number): string => {
@@ -70,12 +71,7 @@ const DouyinDiffuseBackground: React.FC<PosterProps<DouyinVideoWorkData>> = ({ d
 )
 
 const DouyinPosterHeader: React.FC<PosterProps<DouyinVideoWorkData>> = ({ data, ctx }) => {
-  const { avater_url, username, create_time, ip_location, publish_location } = data
-  const publishTime =
-    data.create_time_text ??
-    (Number.isSafeInteger(create_time) && create_time > 0 && create_time < 253402300800
-      ? formatDistanceToNow(fromUnixTime(create_time), { addSuffix: true, locale: zhCN })
-      : '发布时间未知')
+  const { avater_url, username } = data
 
   return (
     <header className="flex items-start justify-between gap-14">
@@ -88,27 +84,10 @@ const DouyinPosterHeader: React.FC<PosterProps<DouyinVideoWorkData>> = ({ data, 
           crossOrigin="anonymous"
         />
         <div className="min-w-0">
-          <div className="max-w-165 truncate text-[44px] font-bold leading-tight text-foreground select-text">{username}</div>
-          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[30px] text-muted">
-            <span className="inline-flex items-center gap-2">
-              <Clock3 size={28} />
-              <span className="select-text">{publishTime}</span>
-            </span>
-            {ip_location && (
-              <span className="inline-flex items-center gap-2">
-                <MapPinIcon size={30} weight="fill" />
-                <span className="select-text">IP属地：{ip_location}</span>
-              </span>
-            )}
-            {publish_location && (
-              <span className="inline-flex items-center gap-2">
-                <MapPinIcon size={30} weight="fill" />
-                <span className="select-text">发布地：{publish_location}</span>
-              </span>
-            )}
+          <div className="max-w-165 min-w-0 whitespace-pre-wrap break-words text-[44px] font-bold leading-tight text-foreground select-text [overflow-wrap:anywhere]">
+            {username}
           </div>
-          {data.ai_label === '作品含 AI 生成内容' && <div className="mt-3 text-[30px] text-muted">{data.ai_label}</div>}
-          {data.author_declaration && <div className="mt-3 text-[30px] text-muted">{data.author_declaration}</div>}
+          <WorkPublication time={data.create_time_text} timestamp={data.create_time} location={data.publish_location} className="mt-3" />
         </div>
       </div>
       <img
@@ -335,7 +314,7 @@ const DouyinPosterFooter: React.FC<PosterProps<DouyinVideoWorkData>> = ({ data, 
   ]
 
   return (
-    <footer className="mt-10 flex items-start justify-between gap-16">
+    <footer data-work-footer="" className="mt-10 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-16 gap-y-3">
       <div className="min-w-0 flex-1 pt-10">
         <div className="flex items-center gap-6">
           <img
@@ -347,10 +326,7 @@ const DouyinPosterFooter: React.FC<PosterProps<DouyinVideoWorkData>> = ({ data, 
           />
           <div className="min-w-0">
             <div className="max-w-162.5 truncate text-[48px] font-bold leading-tight text-foreground select-text">{username}</div>
-            <div className="mt-3 flex items-center gap-2 text-[30px] text-muted">
-              <Hash size={28} />
-              <span className="truncate select-text">抖音号: {抖音号}</span>
-            </div>
+            <WorkAuthorAccount account={抖音号} authorIp={data.author_ip_location} />
           </div>
         </div>
 
@@ -374,7 +350,9 @@ const DouyinPosterFooter: React.FC<PosterProps<DouyinVideoWorkData>> = ({ data, 
         <div className="drop-shadow-2xl">
           <QRCodeWithAvatar value={share_url} avatarUrl={avater_url} useDarkTheme={isDark(ctx)} alt="二维码" className="h-75 w-75" />
         </div>
-        <div className="mt-2 text-[28px] font-semibold text-foreground/80">扫码查看作品详情</div>
+      </div>
+      <div data-qr-caption="" className="col-start-2 row-start-2 text-center text-[28px] font-semibold leading-[1.4] text-foreground/80">
+        扫码查看作品详情
       </div>
     </footer>
   )
@@ -391,6 +369,12 @@ export const DouyinVideoWork: React.FC<PosterProps<DouyinVideoWorkData>> = React
       <section className="relative z-10 px-20 pt-18">
         <DouyinPosterHeader {...props} />
         <DouyinPosterTitle {...props} />
+        <WorkNotices
+          author_declaration={props.data.author_declaration}
+          platform_notice={props.data.platform_notice}
+          ai_label={props.data.ai_label}
+          className="mt-5"
+        />
         <DouyinVideoCover {...props} />
         <DouyinSignalLine {...props} />
         {hasCoCreators && <DouyinCoCreatorList {...props} coCreatorCount={coCreatorCount} />}

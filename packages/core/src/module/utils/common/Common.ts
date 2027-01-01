@@ -9,6 +9,7 @@ import { karinPathTemp } from 'node-karin/root'
 
 import { Config } from '@/module/utils/config/Config'
 import { logger } from '@/module/utils/runtime/logger'
+import { kuaishouLink } from '@/platform/kuaishou/link'
 import { Root } from '@/root'
 
 /** 过万整除 */
@@ -151,7 +152,7 @@ class Tools {
         /(https?:\/\/)?(www|v|jx|m|jingxuan)\.(douyin|iesdouyin)\.com/i, // 抖音分享链接
         /https:\/\/aweme\.snssdk\.com\/aweme\/v1\/play/i, // 抖音 CDN 下载链接
         /(bilibili\.com|b23\.tv|t\.bilibili\.com|bili2233\.cn|\bBV[1-9a-zA-Z]{10}\b|\bav\d+\b)/i, // B站
-        /(快手.*快手|v\.kuaishou\.com|kuaishou\.com)/, // 快手
+        kuaishouLink, // 快手
         /(xiaohongshu\.com|rednote\.com|xhslink\.(?:com|cn))/ // 小红书
       ]
       const qrContent = qrContents.find((content) => patterns.some((pattern) => pattern.test(content)))

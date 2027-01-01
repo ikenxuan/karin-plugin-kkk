@@ -102,46 +102,12 @@ export const getXiaohongshuID = async (url: string, log = true): Promise<Xiaohon
   }
   const finalToken = pickToken(effectiveLink) ?? pickToken(normalizedLink)
 
-  let result: XiaohongshuIdData = { type: 'unknown' }
-
-  switch (true) {
-    case /(?:xiaohongshu|rednote)\.com\/discovery\/item\/([0-9a-zA-Z]+)/.test(effectiveLink): {
-      const m = /(?:xiaohongshu|rednote)\.com\/discovery\/item\/([0-9a-zA-Z]+)/.exec(effectiveLink)
-      result = {
-        type: 'note',
-        note_id: m ? m[1] : undefined,
-        xsec_token: finalToken
-      }
-      break
-    }
-
-    case /(?:xiaohongshu|rednote)\.com\/explore\/([0-9a-zA-Z]+)/.test(effectiveLink): {
-      const m = /(?:xiaohongshu|rednote)\.com\/explore\/([0-9a-zA-Z]+)/.exec(effectiveLink)
-      result = {
-        type: 'note',
-        note_id: m ? m[1] : undefined,
-        xsec_token: finalToken
-      }
-      break
-    }
-    case /[?&]target_note_id=([0-9a-zA-Z]+)/.test(effectiveLink) || /[?&]target_note_id=([0-9a-zA-Z]+)/.test(normalizedLink): {
-      // 笔记暂不可查看等场景会跳到 /explore?...&target_note_id=<note_id>，路径里没有 ID
-      const m = /[?&]target_note_id=([0-9a-zA-Z]+)/.exec(effectiveLink) ?? /[?&]target_note_id=([0-9a-zA-Z]+)/.exec(normalizedLink)
-      result = {
-        type: 'note',
-        note_id: m ? m[1] : undefined,
-        xsec_token: finalToken
-      }
-      break
-    }
-    default:
-      result = { type: 'unknown' }
-      break
-  }
-
-  if (result.type === 'unknown') {
-    throw new Error('无法从链接中提取小红书笔记ID')
-  }
+  const notePath = /(?:^|[/.])(?:xiaohongshu|rednote)\.com\/(?:discovery\/item|explore|search_result)\/([0-9a-zA-Z]+)/
+  // 笔记暂不可查看等场景会跳到 /explore?...&target_note_id=<note_id>，路径里没有 ID
+  const target = /[?&]target_note_id=([0-9a-zA-Z]+)/
+  const match = notePath.exec(effectiveLink) ?? target.exec(effectiveLink) ?? target.exec(normalizedLink)
+  if (!match) throw new Error('无法从链接中提取小红书笔记ID')
+  const result: XiaohongshuIdData = { type: 'note', note_id: match[1], xsec_token: finalToken }
 
   if (log) {
     logger.debug(result)

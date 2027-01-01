@@ -210,6 +210,8 @@ export interface DouyinWorkDetailData {
   city?: string | number | null
   /** 作品原始国家／地区代码，不是请求 region。 */
   region?: string | null
+  /** 插件附加的来源标记，非平台字段；移动 Web 地区不视为已验证的真正 Web-App 发布地。 */
+  publication_source?: 'web' | 'web-mobile' | 'web-app'
   /** 插件附加的发布时间／属地／发布地视图，与原字段分离。 */
   publication?: DouyinWorkPublication
   article_info?: {

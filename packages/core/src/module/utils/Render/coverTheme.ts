@@ -14,6 +14,7 @@ import { logger } from '@/module/utils/runtime/logger'
 const SMART_THEME_PATHS = new Set([
   'douyin/video-work',
   'douyin/image-work',
+  'kuaishou/image-work',
   'douyin/mix',
   'douyin/musicinfo',
   'bilibili/dynamic/DYNAMIC_TYPE_LIVE_RCMD'
@@ -56,6 +57,11 @@ export const getCoverUrl = (path: string, data: unknown): string => {
   ) {
     const imageUrl = (data as { image_url?: unknown }).image_url
     return typeof imageUrl === 'string' ? imageUrl : ''
+  }
+
+  if (path === 'kuaishou/image-work') {
+    const { images } = data as { images?: unknown }
+    return Array.isArray(images) ? (images.find((url) => typeof url === 'string' && url.length > 0) ?? '') : ''
   }
 
   if (path === 'douyin/image-work') {
