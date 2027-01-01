@@ -1,6 +1,6 @@
 import React from 'react'
 import { renderToReadableStream } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { KuaishouImageWork } from '../ktr/template/kuaishou/image-work/components/ImageWork'
 import type { KuaishouImageWorkData } from '../ktr/template/kuaishou/image-work/components/types'
@@ -18,8 +18,10 @@ describe('快手图文海报 SSR', () => {
   it('单图不留缩略图带，缺失的作者、互动和二维码不占位', async () => {
     const html = await render({ images: images.slice(0, 1) })
     expect(html).toContain('width:1440px')
-    expect(html).toContain('快手')
-    expect(html.match(/<img [^>]*object-contain[^>]*>/)?.[0]).toContain(`src="${images[0]}"`)
+    expect(html).toMatch(/<header[^>]*>.*src="\/image\/kuaishou\/logo.png".*>快手<.*<\/header>/s)
+    const cover = html.match(/<img [^>]*alt="作品首图"[^>]*>/)?.[0]
+    expect(cover).toContain(`src="${images[0]}"`)
+    expect(cover).toContain('object-contain')
     expect(html).not.toMatch(/<ol|<footer|头像|快手号|二维码|扫码|浏览|点赞|评论|分享|undefined|null/)
   })
 
@@ -33,6 +35,24 @@ describe('快手图文海报 SSR', () => {
     } else {
       expect(strip).not.toMatch(/\+\d+/)
     }
+  })
+
+  it('作者区和作品二维码使用同一张头像', async () => {
+    const headUrl = 'https://test.yximgs.com/demo.png'
+    const avatar = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGOYCQAAmwCarS5ItAAAAABJRU5ErkJggg==', 'base64')
+    const shareUrl = 'https://example.test/album'
+    using request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(avatar, { headers: { 'Content-Type': 'image/png' } }))
+    const html = await render({ images, headUrl, shareUrl, userName: '样片集', kwaiId: 'demo' })
+    expect(request).toHaveBeenCalledWith(headUrl, expect.anything())
+    const footer = html.match(/<footer\b.*?<\/footer>/s)?.[0] ?? ''
+    expect(footer).toContain(`src="${headUrl}"`)
+    expect(footer.replace(/<[^>]+>/g, '')).toContain('样片集快手号：demo')
+    expect(footer).toContain(`src="${generateQRCode(shareUrl, false, avatar)}"`)
+  })
+
+  it('大数字按万、亿显示，给二维码留出空间', async () => {
+    const html = await render({ images, viewCount: 111222333, likeCount: 12345678 })
+    expect(html.replace(/<[^>]+>/g, '')).toContain('浏览1.1亿点赞1234.6万')
   })
 
   it('保留真实零值，缺项不补零', async () => {

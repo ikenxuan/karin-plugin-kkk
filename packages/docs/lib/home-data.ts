@@ -137,6 +137,7 @@ export const KTR_TEMPLATE_ROUTES: KtrTemplateRoute[] = [
   { route: 'douyin/userlist', platform: '抖音', label: '推送订阅', accent: '#fa5d78', secondary: '#d789a8' },
   { route: 'douyin/video-work', platform: '抖音', label: '视频作品', accent: '#fb5975', secondary: '#946be3' },
   { route: 'kuaishou/comment', platform: '快手', label: '评论区', accent: '#ff9d35', secondary: '#f0645c' },
+  { route: 'kuaishou/image-work', platform: '快手', label: '图文作品', accent: '#ff9d35', secondary: '#f0645c' },
   { route: 'kuaishou/qrcodeImg', platform: '快手', label: '扫码登录', accent: '#ff9b36', secondary: '#f46d5f' },
   { route: 'other/changelog', platform: 'KKK', label: '更新日志', accent: '#f2a983', secondary: '#9f7be4' },
   { route: 'other/handlerError', platform: 'KKK', label: '错误诊断', accent: '#f28a88', secondary: '#8f78de' },
