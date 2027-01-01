@@ -39,6 +39,7 @@ export interface DouyinWorkOptions {
   preferMobile?: boolean
   appFallback?: boolean
   webCookieFallback?: boolean
+  supplementImageStickers?: boolean
 }
 
 /** 移动 Web 的内容过滤可能只限制当前请求来源，继续用普通 Web 确认作品状态。 */
@@ -55,7 +56,7 @@ const canConfirmMobileFilteredWork = (error: unknown): boolean => {
 const workResult = (result: AmagiSuccess<unknown>, awemeId: string): WorkResult => {
   type RawDetail = { aweme_id?: unknown; awemeId?: unknown }
   const raw = result.data as { aweme_detail?: RawDetail | null; aweme?: RawDetail | null } | null
-  const aweme = raw?.aweme_detail || raw?.aweme
+  const aweme = raw?.aweme_detail ?? raw?.aweme
   const id = aweme?.aweme_id ?? aweme?.awemeId
   if (!aweme || (typeof id !== 'string' && !Number.isSafeInteger(id)) || String(id) !== awemeId) throw unavailableDouyinWork()
   const detail = buildDouyinWorkDetail(aweme)
@@ -65,7 +66,7 @@ const workResult = (result: AmagiSuccess<unknown>, awemeId: string): WorkResult 
       ...raw,
       aweme_detail: {
         ...detail,
-        aweme_id: detail.aweme_id ?? awemeId,
+        aweme_id: awemeId,
         author: detail.author ?? ({} as WorkDetail['author']),
         statistics: detail.statistics ?? ({} as WorkDetail['statistics']),
         preview_title: detail.preview_title ?? detail.desc ?? '',
@@ -341,7 +342,42 @@ const fetchWebMobileWork = async (api: WorkApi, awemeId: string, source: DouyinW
   return withPublication(workResult(requireDouyinWebAppResult(response), awemeId), 'web-mobile')
 }
 
-/** 正常移动网页仅请求一次；显式旧 Web-App／preferMobile／App 回退保留兼容。 */
+const supplementImageStickers = async (
+  api: WorkApi,
+  result: WorkResult,
+  awemeId: string,
+  options: DouyinWorkOptions
+): Promise<WorkResult> => {
+  const detail = result.data.aweme_detail
+  const images = detail.images
+  if ((!options.appFallback && !options.webCookieFallback) || !images?.length) return result
+  const { getDouyinImageStickerOverlays, getDouyinImageStickers } = await import('./image')
+  if (images.some((image, index) => getDouyinImageStickerOverlays(detail.interaction_stickers, image.interaction_stickers, index).length)) {
+    return result
+  }
+
+  try {
+    const response = options.appFallback ? await api.app.work({ aweme_id: awemeId }) : await api.app.webCookieWork({ aweme_id: awemeId })
+    const extra = workResult(response, awemeId).data.aweme_detail
+    const extraImages = extra.images
+    if (!extraImages?.length) return result
+
+    const supplemented = images.map((image) => {
+      if (!image.uri || images.filter((candidate) => candidate.uri === image.uri).length !== 1) return image
+      const matches = extraImages.flatMap((candidate, index) => (candidate.uri === image.uri ? [index] : []))
+      const [index] = matches
+      if (index === undefined || matches.length !== 1) return image
+
+      const stickers = getDouyinImageStickers(extra.interaction_stickers, extraImages[index]?.interaction_stickers, index)
+      return stickers.length ? { ...image, interaction_stickers: [...(image.interaction_stickers ?? []), ...stickers] } : image
+    })
+    return { ...result, data: { ...result.data, aweme_detail: { ...detail, images: supplemented } } }
+  } catch {
+    return result
+  }
+}
+
+/** 正常移动网页仅请求一次；普通 Web 路径可按配置补充媒体和贴字。 */
 export const fetchDouyinWork = async (api: WorkApi, awemeId: string, options: DouyinWorkOptions = {}): Promise<WorkResult> => {
   if (options.webMobileSource) return fetchWebMobileWork(api, awemeId, options.webMobileSource)
   if (options.webAppSource)
@@ -378,7 +414,10 @@ export const fetchDouyinWork = async (api: WorkApi, awemeId: string, options: Do
   const web = options.preferMobile ? (mobile && desktop ? mergeWebWork(mobile, desktop) : (mobile ?? desktop)) : desktop
   if (web) {
     const supplemented = await supplementSlides(api, web, awemeId)
-    if (hasRequiredDouyinWorkData(supplemented.data.aweme_detail)) return withPublication(supplemented)
+    if (hasRequiredDouyinWorkData(supplemented.data.aweme_detail)) {
+      const allowStickerSupplement = options.supplementImageStickers && (failure === undefined || canFallbackDouyinApi(failure))
+      return withPublication(allowStickerSupplement ? await supplementImageStickers(api, supplemented, awemeId, options) : supplemented)
+    }
     failure = unavailableDouyinWork()
   }
 

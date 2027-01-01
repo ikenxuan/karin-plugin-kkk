@@ -282,6 +282,12 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
     create_time: 1700000000,
     video: { duration: 1000, bit_rate: [rate], play_addr: address }
   }
+  const stickerlessAlbum = {
+    ...work,
+    aweme_type: 68,
+    images: [{ uri: 'image-1', clip_type: 2, url_list: ['https://media.example.test/photo.jpg'] }],
+    interaction_stickers: null
+  }
   const api = () => new AmagiBase().amagi.douyin
   const platformRequests = () => runtime.requests.filter(({ url }) => new URL(url).hostname !== 'signer.test')
   const noSigner = () => expect(runtime.requests.every(({ url }) => new URL(url).hostname !== 'signer.test')).toBe(true)
@@ -582,6 +588,86 @@ describe('抖音 Web 迁移：真实 SDK 到媒体及评论消费', () => {
       expect(new URL(request.url).hostname).toBe('www.douyin.com')
     }
     noSigner()
+  })
+
+  it.each([403, 429])('桌面 Web 返回 HTTP %i 时保留移动 Web 原图，不调用 App 补贴字', async (status) => {
+    runtime.douyinResponse = (_, mobile) => (mobile ? { data: { status_code: 0, aweme_detail: stickerlessAlbum } } : { status, data: {} })
+
+    const { data } = await fetchDouyinWork(api(), awemeId, { preferMobile: true, appFallback: true, supplementImageStickers: true })
+
+    expect(data.aweme_detail.images).toEqual(stickerlessAlbum.images)
+    expect(data.aweme_detail.interaction_stickers).toBeNull()
+    expect(platformRequests().map(({ url }) => new URL(url).pathname)).toEqual([
+      '/aweme/v1/web/aweme/detail/',
+      '/aweme/v1/web/aweme/detail/'
+    ])
+    noSigner()
+  })
+
+  it('普通 Web 图集补贴字失败时保留原图，不重复请求', async () => {
+    runtime.douyinResponse = (url) => ({
+      data: { status_code: 0, aweme_detail: url.pathname.includes('/web/') ? stickerlessAlbum : null }
+    })
+    const { data } = await fetchDouyinWork(api(), awemeId, { appFallback: true, supplementImageStickers: true })
+    expect(platformRequests().map(({ url }) => new URL(url).pathname)).toEqual(['/aweme/v1/web/aweme/detail/', '/aweme/v1/aweme/detail/'])
+    expect(data.aweme_detail.images).toMatchObject(stickerlessAlbum.images)
+    expect(data.aweme_detail.interaction_stickers).toBeNull()
+  })
+
+  it('两个 Web 详情都缺贴字时只调用一次 App 补贴字', async () => {
+    const images = [
+      { ...stickerlessAlbum.images[0], width: 1440, height: 1918 },
+      { uri: 'image-2', clip_type: 2, width: 1440, height: 2890, url_list: ['https://example.test/web-2.jpg'] }
+    ]
+    const appAlbum = {
+      ...stickerlessAlbum,
+      images: [
+        { ...images[1], width: 720, height: 1445, url_list: ['https://example.test/app-2.jpg'] },
+        { ...images[0], width: 720, height: 959, url_list: ['https://example.test/app-1.jpg'] }
+      ],
+      interaction_stickers: [{ image_index: 0, track_info: '[{"x":0.1,"y":0.2,"w":0.3,"h":0.1}]', tag_interaction: { title: '贴字' } }]
+    }
+    runtime.douyinResponse = (url) => ({
+      data: { status_code: 0, aweme_detail: url.pathname === '/aweme/v1/aweme/detail/' ? appAlbum : { ...stickerlessAlbum, images } }
+    })
+
+    const { data } = await fetchDouyinWork(api(), awemeId, { preferMobile: true, appFallback: true, supplementImageStickers: true })
+    const detail = data.aweme_detail
+
+    expect(platformRequests().map(({ url }) => new URL(url).pathname)).toEqual([
+      '/aweme/v1/web/aweme/detail/',
+      '/aweme/v1/web/aweme/detail/',
+      '/aweme/v1/aweme/detail/'
+    ])
+    expect(detail.images).toMatchObject(images)
+    expect(getDouyinImageStickerOverlays(detail.interaction_stickers, detail.images?.[0].interaction_stickers, 0)).toEqual([])
+    expect(getDouyinImageStickerOverlays(detail.interaction_stickers, detail.images?.[1].interaction_stickers, 1)[0]?.text).toBe('贴字')
+  })
+
+  it('仅用 Web Cookie 从 aweme/awemeId 详情补贴字，按 URI 归回 Web 图片', async () => {
+    const images = [...stickerlessAlbum.images, { uri: 'image-2', clip_type: 2, url_list: ['https://media.example.test/second.jpg'] }]
+    const aweme = {
+      awemeId,
+      images: [{ uri: 'image-2' }, { uri: 'image-1' }],
+      interaction_stickers: [
+        { image_index: 0, track_info: '[{"x":0.1,"y":0.2,"w":0.3,"h":0.1}]', tag_interaction: { title: '第二张贴字' } }
+      ]
+    }
+    runtime.douyinResponse = (url) => ({
+      data: url.pathname.includes('/web/') ? { status_code: 0, aweme_detail: { ...stickerlessAlbum, images } } : { status_code: 0, aweme }
+    })
+
+    const { data } = await fetchDouyinWork(api(), awemeId, { preferMobile: true, webCookieFallback: true, supplementImageStickers: true })
+    const detail = data.aweme_detail
+
+    expect(platformRequests()).toHaveLength(3)
+    expect(platformRequests().at(-1)?.headers.Cookie).toBe(runtime.config.amagi.cookies.douyin)
+    noSigner()
+    expect(detail.images).toMatchObject(images)
+    expect(getDouyinImageStickerOverlays(detail.interaction_stickers, detail.images?.[0].interaction_stickers, 0)).toEqual([])
+    expect(getDouyinImageStickerOverlays(detail.interaction_stickers, detail.images?.[1].interaction_stickers, 1)).toMatchObject([
+      { text: '第二张贴字' }
+    ])
   })
 
   it('评论 Web 不可用时才回 App，且 App 请求使用独立签名身份', async () => {
