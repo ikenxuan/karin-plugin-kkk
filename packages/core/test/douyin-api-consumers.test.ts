@@ -163,6 +163,7 @@ vi.mock('@/platform/douyin/content/videoQuality', async (importOriginal) => ({
   buildDouyinPlayUrl: (address: { url_list: string[] }) => address.url_list[0]
 }))
 vi.mock('@/platform/douyin/share/shortUrl', () => ({ toDouyinShortUrl: async (target: string) => target }))
+vi.mock('@/platform/douyin/getID', () => ({ getDouyinID: runtime.getDouyinID }))
 vi.mock('@/platform/douyin/content/danmaku', () => ({ burnDouyinDanmaku: runtime.burnDanmaku }))
 vi.mock('@/platform/douyin/push/post', () => ({ processPostList: runtime.processors.post }))
 vi.mock('@/platform/douyin/push/favorite', () => ({ processFavoriteList: runtime.processors.favorite }))
@@ -279,6 +280,7 @@ afterAll(() => fs.rmSync(publicationDirectory, { recursive: true, force: true })
 
 beforeEach(() => {
   vi.clearAllMocks()
+  runtime.web.work.mockReset()
   runtime.config.douyin.sendContent = []
   runtime.config.douyin.videoInfoMode = 'image'
   runtime.config.douyin.displayContent = ['cover']
@@ -330,26 +332,20 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     runtime.config.douyin.sendContent = ['info', 'video']
     runtime.config.douyin.videoInfoMode = mode
     runtime.config.douyin.displayContent = ['title']
-    runtime.web.work
-      .mockResolvedValueOnce(
-        success('douyin.parseWork', {
-          aweme_detail: {
-            ...videoWork,
-            desc: '实况拍摄的普通视频',
-            region: '',
-            city: '0',
-            ip_attribution: '',
-            author: { ...videoWork.author, ip_location: '美国' },
-            poi_info: { city: '杭州市' },
-            video: { duration: 2000, play_addr: videoWork.video.bit_rate[0].play_addr }
-          }
-        })
-      )
-      .mockResolvedValueOnce(
-        success('douyin.parseWork', {
-          aweme_detail: { ...videoWork, region: 'JP', city: '1850147', ip_attribution: 'IP属地：日本' }
-        })
-      )
+    runtime.web.work.mockResolvedValue(
+      success('douyin.parseWork', {
+        aweme_detail: {
+          ...videoWork,
+          desc: '实况拍摄的普通视频',
+          region: 'JP',
+          city: '1850147',
+          ip_attribution: 'IP属地：日本',
+          author: { ...videoWork.author, ip_location: '美国' },
+          poi_info: { city: '杭州市' },
+          video: { ...videoWork.video, play_addr: videoWork.video.bit_rate[0].play_addr }
+        }
+      })
+    )
     const { event, reply } = createEvent()
     const data: DouyinIdData = { type: 'one_work', aweme_id: 'aweme-1' }
 
@@ -362,7 +358,8 @@ describe('抖音主解析消费者的 v7 Web API', () => {
             region: 'JP',
             city: '1850147',
             ip_attribution: 'IP属地：日本',
-            publication: expect.objectContaining({ publish_location: '日本', ip_location: '日本' })
+            publication_source: 'web-app',
+            publication: expect.objectContaining({ detail_source: 'web-app', publish_location: '日本', ip_location: '日本' })
           })
         })
       )
@@ -391,7 +388,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
 
     expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
     expect(reply).toHaveBeenCalledWith([
-      expect.objectContaining({ type: 'text', text: expect.stringContaining('标题: 实况拍摄的普通视频\n发布地: 日本（仅国家/地区）') }),
+      expect.objectContaining({ type: 'text', text: '\n📺 标题: 实况拍摄的普通视频\n发布地: 日本（仅国家/地区）\n' }),
       expect.objectContaining({ type: 'text', text: expect.stringContaining('作者: 作者') }),
       expect.objectContaining({ type: 'text', text: expect.stringContaining('3') })
     ])
@@ -470,7 +467,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
             ...videoWork,
             is_story: 1,
             ip_attribution: '上海',
-            video: { duration: 2000, play_addr: videoWork.video.bit_rate[0].play_addr }
+            video: { ...videoWork.video, duration: 2000, play_addr: videoWork.video.bit_rate[0].play_addr }
           }
         })
       )
@@ -491,9 +488,14 @@ describe('抖音主解析消费者的 v7 Web API', () => {
         Detail_Data: expect.objectContaining({ is_story: 1, ip_attribution: '上海' })
       })
     )
-    expect(runtime.web.work).toHaveBeenCalledTimes(2)
-    expect(runtime.web.work).toHaveBeenNthCalledWith(1, { aweme_id: 'aweme-1' })
-    expect(runtime.web.work).toHaveBeenNthCalledWith(2, { aweme_id: 'aweme-1' })
+    expect(runtime.web.work).toHaveBeenCalledTimes(1)
+    expect(runtime.web.work).toHaveBeenCalledExactlyOnceWith({
+      aweme_id: 'aweme-1',
+      detail_source: 'app',
+      detail_profile: 'default',
+      fallback_to_web: true
+    })
+    expect(runtime.web.work).not.toHaveBeenNthCalledWith(2, { aweme_id: 'aweme-1' })
     expect(runtime.app.work).not.toHaveBeenCalled()
   })
 
@@ -755,8 +757,13 @@ describe('抖音主解析消费者的 v7 Web API', () => {
 
     expect(await consumer.DouyinHandler(data)).toBe(true)
 
-    expect(runtime.web.work).toHaveBeenCalledWith({ aweme_id: 'aweme-1' })
-    expect(runtime.web.comments).toHaveBeenCalledWith({ aweme_id: 'aweme-1', number: 3, request_mode: 'web-app' })
+    expect(runtime.web.work).toHaveBeenCalledWith({
+      aweme_id: 'aweme-1',
+      detail_source: 'app',
+      detail_profile: 'default',
+      fallback_to_web: true
+    })
+    expect(runtime.web.comments).toHaveBeenCalledWith({ aweme_id: 'aweme-1', number: 3, request_mode: 'web-app', fallback_to_web: true })
     expect(runtime.web.userProfile).toHaveBeenCalledWith({ sec_uid: 'author-1' })
     expect(runtime.web.emojis).toHaveBeenCalledExactlyOnceWith()
     expect(runtime.web.danmaku).toHaveBeenCalledWith({ aweme_id: 'aweme-1', duration: 2000 })
@@ -975,7 +982,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
             ...videoWork,
             aweme_id: awemeId,
             is_24_story: 1,
-            video: { duration: 2000, play_addr: videoWork.video.bit_rate[0].play_addr }
+            video: { ...videoWork.video, duration: 2000, play_addr: videoWork.video.bit_rate[0].play_addr }
           }
         })
       )
@@ -985,9 +992,14 @@ describe('抖音主解析消费者的 v7 Web API', () => {
 
     expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
 
-    expect(runtime.web.work).toHaveBeenCalledTimes(2)
-    expect(runtime.web.work).toHaveBeenNthCalledWith(1, { aweme_id: awemeId })
-    expect(runtime.web.work).toHaveBeenNthCalledWith(2, { aweme_id: awemeId })
+    expect(runtime.web.work).toHaveBeenCalledTimes(1)
+    expect(runtime.web.work).toHaveBeenCalledExactlyOnceWith({
+      aweme_id: awemeId,
+      detail_source: 'app',
+      detail_profile: 'default',
+      fallback_to_web: true
+    })
+    expect(runtime.web.work).not.toHaveBeenNthCalledWith(2, { aweme_id: awemeId })
     expect(runtime.renderWorkImage).toHaveBeenCalledWith(
       expect.objectContaining({
         Detail_Data: expect.objectContaining({
@@ -1011,7 +1023,7 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     const awemeId = 'article-app-web-1'
     const appCoverUrl = 'https://example.test/app-article-cover.jpg'
     const webCoverUrl = 'https://example.test/web-article-cover.jpg'
-    const appArticleContent = JSON.stringify({ markdown: '不可用的 App 正文', head_poster_list: { url_list: [appCoverUrl] } })
+    const appArticleContent = JSON.stringify({ markdown: '来自 Web 的可用正文', head_poster_list: { url_list: [appCoverUrl] } })
     const webArticleContent = JSON.stringify({ markdown: '来自 Web 的可用正文' })
     const makeArticle = (article_content: string, head_poster_url: string) => ({
       ...videoWork,
@@ -1033,8 +1045,13 @@ describe('抖音主解析消费者的 v7 Web API', () => {
     expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
 
     expect(runtime.app.work).not.toHaveBeenCalled()
-    expect(runtime.web.work).toHaveBeenNthCalledWith(1, { aweme_id: awemeId })
-    expect(runtime.web.work).toHaveBeenNthCalledWith(2, { aweme_id: awemeId })
+    expect(runtime.web.work).toHaveBeenCalledExactlyOnceWith({
+      aweme_id: awemeId,
+      detail_source: 'app',
+      detail_profile: 'default',
+      fallback_to_web: true
+    })
+    expect(runtime.web.work).not.toHaveBeenNthCalledWith(2, { aweme_id: awemeId })
     const detail = runtime.renderWorkImage.mock.calls[0]?.[0]?.Detail_Data
     expect(JSON.parse(detail.article_info.article_content).markdown).toBe('来自 Web 的可用正文')
     expect(JSON.parse(detail.article_info.fe_data).head_poster_list.url_list[0]).toBe(appCoverUrl)
@@ -1108,7 +1125,12 @@ describe('抖音主解析消费者的 v7 Web API', () => {
 
     expect(await new DouYin(event, data).DouyinHandler(data)).toBe(true)
 
-    expect(runtime.web.comments).toHaveBeenCalledWith({ aweme_id: 'aweme-app-1', number: 3, request_mode: 'web-app' })
+    expect(runtime.web.comments).toHaveBeenCalledWith({
+      aweme_id: 'aweme-app-1',
+      number: 3,
+      request_mode: 'web-app',
+      fallback_to_web: true
+    })
     expect(runtime.app.comments).not.toHaveBeenCalled()
     expect(runtime.parseComments).toHaveBeenCalledWith(commentData, [], {
       app: false,
@@ -1356,7 +1378,12 @@ describe('抖音推送消费者的 v7 Web API', () => {
 
     await new DouYinpush(event).getdata({ 'post_aweme-1': pushItem } as never)
 
-    expect(runtime.web.work).toHaveBeenCalledWith({ aweme_id: 'aweme-1' })
+    expect(runtime.web.work).toHaveBeenCalledWith({
+      aweme_id: 'aweme-1',
+      detail_source: 'app',
+      detail_profile: 'default',
+      fallback_to_web: true
+    })
     expect(runtime.logger.error).not.toHaveBeenCalled()
     expect(runtime.downloadVideo).toHaveBeenCalledWith(
       event,

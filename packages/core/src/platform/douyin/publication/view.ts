@@ -11,7 +11,9 @@ export interface DouyinWorkPublication {
   ip_attribution: string | null
   /** 仅来自作品 IP 文本，不用 region、作者或离线城市填充。 */
   ip_location: string | null
-  /** 插件离线映射结果，不是抖音原始响应字段。 */
+  /** 插件详情来源 metadata，非平台字段；unknown 保留旧无标记数据的兼容映射。 */
+  detail_source: 'web' | 'web-mobile' | 'web-app' | 'unknown'
+  /** 插件离线映射结果，不是抖音原始响应字段；未验证的移动 Web 来源不展示。 */
   publish_location: string | null
   location: PublishLocation
 }
@@ -43,7 +45,17 @@ export const createWorkPublicationResolver =
   (resolve: PublishLocationResolver): ((input: unknown) => DouyinWorkPublication) =>
   (input: unknown): DouyinWorkPublication => {
     const work = workOf(input)
-    const location = resolve(input)
+    const detailSource =
+      work.publication_source === 'web'
+        ? 'web'
+        : work.publication_source === 'web-mobile'
+          ? 'web-mobile'
+          : work.publication_source === 'web-app'
+            ? 'web-app'
+            : 'unknown'
+    const resolved = resolve(input)
+    // 保留原地区／时间／IP及映射证据，但普通移动 Web 不能冒充真正 Web-App 发布地。
+    const location = detailSource === 'web' || detailSource === 'web-mobile' ? { ...resolved, publish_location: null } : resolved
     const value = own(work, 'create_time') ? work.create_time : undefined
     const valid = typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value < 253402300800
     const raw: DouyinWorkPublication['raw'] = { ...location.raw }
@@ -56,6 +68,7 @@ export const createWorkPublicationResolver =
       time_status: valid ? 'valid' : value == null ? 'missing' : 'invalid',
       ip_attribution: location.ip_attribution,
       ip_location: ipText(ip),
+      detail_source: detailSource,
       publish_location: location.publish_location,
       location
     }

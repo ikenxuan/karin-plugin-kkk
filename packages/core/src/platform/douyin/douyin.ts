@@ -97,6 +97,10 @@ export class DouYin extends Base {
   forceBurnDanmaku: boolean
   /** 标记是否已处理 live 图（用于判断是否需要发送音频） */
   hasProcessedLiveImage: boolean
+  /** 仅当前口令生成的one_work作品可使用，切换作品不继承目标CID。 */
+  private readonly targetComment?: { awemeId: string; commentId: string }
+  /** 请求开始前明确选定的历史日常合同；不从全局开关或其他作品继承。 */
+  private readonly storyWorkId?: string
   /**
    * 本次解析的内容形态，供统计埋点读取。
    * 取不到时只是不记「内容形态」这个维度，解析总次数照常累计。
@@ -106,13 +110,32 @@ export class DouYin extends Base {
     return this.e.bot?.adapter?.name
   }
 
-  constructor(e: Message, iddata: DouyinIdData, options?: { forceBurnDanmaku?: boolean }) {
+  constructor(
+    e: Message,
+    iddata: DouyinIdData,
+    options?: { forceBurnDanmaku?: boolean; targetCommentId?: string; workDetailProfile?: 'story38' }
+  ) {
     super(e)
     this.e = e
     this.type = iddata?.type
     this.is_slides = false
     this.forceBurnDanmaku = options?.forceBurnDanmaku ?? false
     this.hasProcessedLiveImage = false
+    if (
+      options?.workDetailProfile === 'story38' &&
+      iddata?.type === 'one_work' &&
+      typeof iddata.aweme_id === 'string' &&
+      /^\d+$/.test(iddata.aweme_id)
+    )
+      this.storyWorkId = iddata.aweme_id
+    if (
+      iddata?.type === 'one_work' &&
+      typeof iddata.aweme_id === 'string' &&
+      /^\d+$/.test(iddata.aweme_id) &&
+      typeof options?.targetCommentId === 'string' &&
+      /^\d+$/.test(options.targetCommentId)
+    )
+      this.targetComment = { awemeId: iddata.aweme_id, commentId: options.targetCommentId }
   }
 
   async DouyinHandler(data: DouyinIdData) {
@@ -123,37 +146,55 @@ export class DouYin extends Base {
       case 'one_work': {
         const douyinApp = Config.laboratory?.douyinApp
         const preferMobileWork = Boolean(douyinApp?.dailyWork)
+        // 贴字只认Web-App主响应；允许降为普通图文，但不能把缺贴字的网页回退冒合成成功。
+        const useStickerOverlay = preferMobileWork && (douyinApp?.imageStickerOverlay ?? false)
         const hasWebCookie = Boolean(Config.amagi.cookies?.douyin?.trim())
         const appFallback = Boolean(douyinApp?.signUrl?.trim())
+        // 账号使用App详情；游客Web-App缺数据才同身份普通Web一次回退。验证/登录拒绝不换身份。
         const webAppSource = hasWebCookie ? 'web-cookie' : 'web-guest'
-        const workData = await fetchDouyinWork(this.amagi.douyin, data.aweme_id, {
-          webAppSource,
-          appFallback,
-          webCookieFallback: hasWebCookie
-        })
+        const useStoryContract = this.storyWorkId !== undefined && this.storyWorkId === data.aweme_id
+        if (useStoryContract && !hasWebCookie) {
+          await this.e.reply('限时日常直调需要配置有效的网页 Cookie；本次未发起请求')
+          return false
+        }
+        const workData = await fetchDouyinWork(
+          this.amagi.douyin,
+          data.aweme_id,
+          useStoryContract
+            ? { webAppSource: 'web-cookie', webAppDetailProfile: 'story38' }
+            : hasWebCookie
+              ? {
+                  webAppSource: 'web-cookie',
+                  webAppDetailProfile: 'default',
+                  webMediaSupplement: true,
+                  stickerWebFallback: useStickerOverlay
+                }
+              : {
+                  webAppSource: 'web-guest',
+                  webAppDetailProfile: 'default',
+                  guestWebFallback: true,
+                  stickerWebFallback: useStickerOverlay
+                }
+        )
 
-        /**
-         * 作品类型判定：以 API 返回的 aweme_type 为准，不依赖 URL。
-         *
-         * aweme_type 取值说明：
-         * - 0、55、61 —— 视频作品
-         * - 4        —— 剧集合集（视频）
-         * - 68       —— 图文作品（图集、合辑等）
-         * - 163      —— 文章作品
-         */
-        const aweme_type = workData.data.aweme_detail.aweme_type
-        const isArticle = aweme_type === 163
-        const isVideo = [0, 4, 55, 61].includes(aweme_type)
+        // 复用信息卡的API字段判定：有效文章正文/图文枚举/图片数组优先，不能只按0猜视频。
+        const workTypeInfo = getWorkTypeInfo(workData.data.aweme_detail)
+        const isArticle = workTypeInfo.isArticle
+        const isVideo = workTypeInfo.isVideo && [0, 4, 55, 61].includes(workData.data.aweme_detail.aweme_type)
+        if (!isArticle && !isVideo && !workTypeInfo.isImage) {
+          await this.e.reply('已取得作品详情，暂不支持该作品类型')
+          return true
+        }
+        // 日常是独立生命周期标记，不把图文改成文章或视频，不靠分享URL猜测。
         const isTimeLimitedDaily = workData.data.aweme_detail.is_25_story === 1 || workData.data.aweme_detail.is_story === 1
 
-        /** 当前作品上的贴字是否启用图片合成。 */
-        const useStickerOverlay = preferMobileWork && (douyinApp?.imageStickerOverlay ?? false)
+        /** 只消费当前作品Web-App主响应中的贴字，失败不把网页图片说成贴字合成成功。 */
         const renderStickerImage = async (
           imageUrl: string,
           image: DouyinAwemeImage,
           index: number
         ): Promise<ImageElement[] | undefined> => {
-          if (!useStickerOverlay) return undefined
+          if (!useStickerOverlay || workData.data.aweme_detail.publication_source !== 'web-app') return undefined
           const stickers = getDouyinImageStickerOverlays(workData.data.aweme_detail.interaction_stickers, image.interaction_stickers, index)
           if (!stickers.length) return undefined
 
@@ -174,16 +215,43 @@ export class DouYin extends Base {
           }
         }
 
+        const targetComment = this.targetComment
+        const targetCommentId = targetComment && targetComment.awemeId === data.aweme_id ? targetComment.commentId : undefined
         const preferMobileComments = douyinApp?.appComments ?? false
-        const CommentsData = isTimeLimitedDaily
-          ? undefined
-          : await fetchDouyinComments(
-              this.amagi.douyin,
-              { aweme_id: data.aweme_id, number: Config.douyin.numcomment },
-              preferMobileComments,
-              appFallback,
-              webAppSource
-            )
+        const CommentsData =
+          isTimeLimitedDaily || !Config.douyin.sendContent.includes('comment')
+            ? undefined
+            : await fetchDouyinComments(
+                this.amagi.douyin,
+                { aweme_id: data.aweme_id, number: Config.douyin.numcomment },
+                preferMobileComments,
+                appFallback,
+                webAppSource
+              )
+                .then((page) => {
+                  if (!targetCommentId) return page
+                  const target = page.result.data.comments?.find(
+                    (comment) =>
+                      typeof comment.cid === 'string' &&
+                      /^\d+$/.test(comment.cid) &&
+                      comment.cid === targetCommentId &&
+                      typeof comment.aweme_id === 'string' &&
+                      /^\d+$/.test(comment.aweme_id) &&
+                      comment.aweme_id === data.aweme_id
+                  )
+                  if (!target) return undefined
+                  return {
+                    ...page,
+                    // 只缩减原页的同类型评论数组，不改变各响应成员自己的字段与必填关系。
+                    result: { ...page.result, data: { ...page.result.data, comments: [target] } as typeof page.result.data },
+                    options: { ...page.options, skipReplies: true }
+                  }
+                })
+                .catch((error: unknown) => {
+                  if (!targetCommentId) throw error
+                  logger.warn(`[抖音评论] 未取到口令指定评论 (aweme_id=${data.aweme_id}, cid=${targetCommentId})`)
+                  return undefined
+                })
         this.is_slides = workData.data.aweme_detail.is_slides === true
         // 统计用的内容形态，与下面渲染 `Type` 用的是同一套判定，保证统计口径和用户看到的一致
         this.workType = isArticle ? 'article' : isVideo ? 'video' : this.is_slides ? 'collection' : 'gallery'
@@ -192,6 +260,19 @@ export class DouYin extends Base {
 
         /** 图集 */
         let imagenum = 0
+        let incompleteImageMedia = false
+        const usableLiveImageAddress = (image: DouyinAwemeImage) =>
+          [image.video?.play_addr_h264, image.video?.play_addr].find((address) =>
+            address?.url_list?.some((url: unknown) => typeof url === 'string' && url.trim())
+          )
+        if (workTypeInfo.isImage) {
+          const images = workData.data.aweme_detail.images
+          incompleteImageMedia =
+            !images?.length ||
+            images.some(
+              (image) => !getDouyinStaticImageUrl(image) || ([4, 5].includes(image.clip_type ?? 2) && !usableLiveImageAddress(image))
+            )
+        }
         if (!isVideo && !isArticle) {
           switch (true) {
             // 图集
@@ -263,10 +344,17 @@ export class DouYin extends Base {
                    * 生成类型里 `video` 是可选的（静态图不带它），静态图上面已经 `continue` 掉了；
                    * 这里再兜一层，遇到标着 clip_type 却没有视频源的脏数据就跳过，别拿 undefined 去拼 URL。
                    */
-                  const liveVideo = imageItem.video
-                  if (!liveVideo) continue
+                  const liveAddress = usableLiveImageAddress(imageItem)
                   const staticImageUrl = getDouyinStaticImageUrl(imageItem)
-                  const liveimg = await downloadFile(buildDouyinPlayUrl(liveVideo.play_addr_h264 ?? liveVideo.play_addr!), {
+                  if (!liveAddress) {
+                    incompleteImageMedia = true
+                    if (staticImageUrl) {
+                      const overlay = await renderStickerImage(staticImageUrl, imageItem, index)
+                      processedImages.push(overlay ?? [segment.image(await processImageUrl(staticImageUrl, g_title, index))])
+                    }
+                    continue
+                  }
+                  const liveimg = await downloadFile(buildDouyinPlayUrl(liveAddress), {
                     title: `Douyin_tmp_V_${Date.now()}.mp4`,
                     headers: this.headers
                   })
@@ -475,10 +563,17 @@ export class DouYin extends Base {
                   continue
                 }
                 /** 动图/短片（同图集分支：`video` 在生成类型里是可选的，没有就跳过这一项） */
-                const liveVideo = item.video
-                if (!liveVideo) continue
+                const liveAddress = usableLiveImageAddress(item)
                 const staticImageUrl = getDouyinStaticImageUrl(item)
-                const livePhoto = await downloadFile(buildDouyinPlayUrl(liveVideo.play_addr_h264 ?? liveVideo.play_addr!), {
+                if (!liveAddress) {
+                  incompleteImageMedia = true
+                  if (staticImageUrl) {
+                    const overlay = await renderStickerImage(staticImageUrl, item, index)
+                    images.push(overlay ?? [segment.image(await processImageUrl(staticImageUrl, g_title, index))])
+                  }
+                  continue
+                }
+                const livePhoto = await downloadFile(buildDouyinPlayUrl(liveAddress), {
                   title: `Douyin_tmp_V_${Date.now()}.mp4`,
                   headers: this.headers
                 })
@@ -601,6 +696,8 @@ export class DouYin extends Base {
             }
           }
         }
+
+        if (incompleteImageMedia) await this.e.reply('部分图文媒体未取得，已保留可用内容')
 
         /** 背景音乐 */
         if (workData.data.aweme_detail.music) {
@@ -735,12 +832,21 @@ export class DouYin extends Base {
           }
         }
 
+        if (Config.douyin.sendContent.includes('comment') && !isTimeLimitedDaily && targetCommentId && !CommentsData) {
+          await this.e.reply('已定位评论 ID，未取到目标评论')
+        }
         if (Config.douyin.sendContent.includes('comment') && !isTimeLimitedDaily && CommentsData) {
-          const EmojiData = await this.amagi.douyin.web.emojis()
-          const list = Emoji(EmojiData.data)
+          let list: RichTextEmojiDefinition[] = []
+          try {
+            const EmojiData = await this.amagi.douyin.web.emojis()
+            list = Emoji(EmojiData.data)
+          } catch {
+            // 移动评论表情资源从数据目录补缺；接口失败不阻断评论图片/原文渲染。
+            logger.warn('[抖音表情] 网页表情表未取得，使用已下载资源补全；缺图保留原文')
+          }
           const douyinCommentsRes = await douyinComments(CommentsData.result.data, list, CommentsData.options)
           if (!douyinCommentsRes.CommentsData.length) {
-            await this.e.reply('这个作品没有评论 ~')
+            await this.e.reply(targetCommentId ? '已定位评论 ID，未取到目标评论' : '这个作品没有评论 ~')
           } else {
             const suggest: string[] = []
             if (workData.data.aweme_detail?.suggest_words?.suggest_words) {

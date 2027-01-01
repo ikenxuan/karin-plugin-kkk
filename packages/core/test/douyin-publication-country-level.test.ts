@@ -63,7 +63,24 @@ const render = async (detail: Record<string, unknown>) => {
 }
 
 describe('作品只有 region 的发布地展示粒度', () => {
-  it('Web-App 空地区字段不覆盖同作品补充响应的发布地，普通视频海报显示城市', async () => {
+  it('Web-App 视频已有媒体但缺少发布地时，不请求普通 Web 补城市', async () => {
+    const primary = { ...work(), images: null, region: '', city: '0', ip_attribution: '' }
+    const webCookieWork = vi.fn().mockResolvedValue({ success: true, data: { aweme_detail: primary } })
+    const webWork = vi.fn()
+    const api = { web: { work: webWork }, app: { webCookieWork } } as unknown as Parameters<typeof fetchDouyinWork>[0]
+    const result = await fetchDouyinWork(api, primary.aweme_id, { webAppSource: 'web-cookie' })
+    expect(webCookieWork).toHaveBeenCalledOnce()
+    expect(webWork).not.toHaveBeenCalled()
+    expect(result.data.aweme_detail.publication?.publish_location).toBeFalsy()
+    await render(result.data.aweme_detail)
+    expect(runtime.render).toHaveBeenCalledWith(
+      expect.anything(),
+      'douyin/video-work',
+      expect.objectContaining({ publish_location: undefined })
+    )
+  })
+
+  it('移动 Web 空地区字段不覆盖同作品普通 Web 的发布地，普通视频海报显示城市', async () => {
     const primary = {
       ...work(),
       desc: '实况拍摄的普通视频',
@@ -81,11 +98,15 @@ describe('作品只有 region 的发布地展示粒度', () => {
       ip_attribution: 'IP属地：广东',
       video: { duration: 2000, bit_rate: [{ play_addr: { url_list: ['https://example.test/web.mp4'] } }] }
     }
-    const webCookieWork = vi.fn().mockResolvedValue({ success: true, data: { aweme_detail: primary } })
-    const webWork = vi.fn().mockResolvedValue({ success: true, data: { aweme_detail: extra } })
-    const api = { web: { work: webWork }, app: { webCookieWork } } as unknown as Parameters<typeof fetchDouyinWork>[0]
+    const webWork = vi
+      .fn()
+      .mockResolvedValueOnce({ success: true, data: { aweme_detail: primary } })
+      .mockResolvedValueOnce({ success: true, data: { aweme_detail: extra } })
+    const api = { web: { work: webWork } } as unknown as Parameters<typeof fetchDouyinWork>[0]
 
-    const result = await fetchDouyinWork(api, primary.aweme_id, { webAppSource: 'web-cookie' })
+    const result = await fetchDouyinWork(api, primary.aweme_id, { preferMobile: true })
+    expect(webWork).toHaveBeenNthCalledWith(1, { aweme_id: primary.aweme_id, request_mode: 'web-mobile' })
+    expect(webWork).toHaveBeenNthCalledWith(2, { aweme_id: primary.aweme_id })
     expect(result.data.aweme_detail).toMatchObject({ region: 'CN', city: '441900', ip_attribution: 'IP属地：广东' })
     expect(result.data.aweme_detail.publication).toMatchObject({
       publish_location: '广东省 · 东莞市',

@@ -11,10 +11,14 @@ export interface DouyinVideoWorkData {
   title?: RichTextDocument
   /** 描述内容（视频作品通常为空文档） */
   desc: RichTextDocument
+  /** 作者资料中的真实 IP 属地，不由作品 IP 或发布地回填。 */
+  author_ip_location?: string
   /** 作品 IP 属地（仅作品字段，不是作者属地） */
   ip_location?: string
   /** 插件离线换算的作品发布地，缺少可靠证据时不显示 */
   publish_location?: string
+  /** 作品 risk_infos 中的非声明提示原文，不按 type 数值推断 AI。 */
+  platform_notice?: string
   /** 平台作品AI提示，与作者声明独立，不借评论标记。 */
   ai_label?: '作品含 AI 生成内容'
   /** 作者在作品上的声明原文，不把声明字段视为AI事实。 */

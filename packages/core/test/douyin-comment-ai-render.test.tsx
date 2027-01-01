@@ -66,10 +66,31 @@ const imagePosition = (html: string, url: string) =>
   html.indexOf(`<img class=`, html.indexOf('原样正文')) >= 0 ? html.indexOf(`src="${url}"`, html.indexOf('原样正文')) : -1
 
 describe('抖音评论图片 AI 灰色组提示 SSR', () => {
+  it('没有下载视频时不展示空MB或Hz，不猜造规格', () => {
+    const html = render()
+    expect(html).not.toContain('>MB<')
+    expect(html).not.toContain('>Hz<')
+  })
+  it('取得的尺寸和帧率独立显示，缺一个不带空单位', () => {
+    const html = renderToStaticMarkup(
+      <DouyinComment
+        data={{ ...data, VideoSize: '12.5', VideoFPS: 30, CommentsData: [comment()] }}
+        ctx={{ scale: 1, theme: { mode: 'dark' } }}
+      />
+    )
+    expect(html).toContain('12.5MB')
+    expect(html).toContain('30Hz')
+  })
   it.each(['light', 'dark'] as const)('%s主题：提示精确位于图片下方和操作区上方，一组只显示一次', (mode) => {
     const html = render({ commentimages: [image, secondImage], commentIsAiImage: true, commentImageAiFlags: [false, true] }, mode)
     expect(hints(html)).toBe(1)
-    expect(html).toContain('class="mb-4 text-3xl text-muted">评论含AI生成图片</div>')
+    expect(html).toContain('data-ai-comment-notice-icon=""')
+    expect(html).toContain('data-work-notice-icon=""')
+    const hintRow = html.match(/<div class="mb-4 flex[^>]*>[\s\S]*?评论含AI生成图片<\/span><\/div>/)?.[0] ?? ''
+    expect(hintRow).toContain('items-center')
+    expect(hintRow).toContain('leading-[1.2]')
+    expect(hintRow).not.toContain('mt-[0.225em]')
+    expect(html.indexOf('data-ai-comment-notice-icon=""')).toBeLessThan(html.indexOf('评论含AI生成图片'))
     expect(html.indexOf('评论含AI生成图片')).toBeGreaterThan(imagePosition(html, secondImage))
     expect(html.indexOf('评论含AI生成图片')).toBeLessThan(html.indexOf('根操作区域'))
     expect(html).not.toContain('作品含 AI 生成内容')
@@ -194,16 +215,17 @@ describe('抖音评论图片 AI 灰色组提示 SSR', () => {
     expect(hints(render({ replyComment: [reply({ image_list: [''], isAiImage: true })] }))).toBe(0)
   })
 
-  it('多图上限、遮罩和LivePhoto位置保持既有行为，只附加一条组提示', () => {
+  it('前三图横排右下角剩余角标，完整AI组提示及LivePhoto位置保留', () => {
     const html = render({
       commentimages: Array.from({ length: 11 }, (_, index) => `https://example.test/image-${index}.jpg`),
       commentImageLivePhotos: Array.from({ length: 11 }, (_, index) => index === 1),
       commentImageAiFlags: Array.from({ length: 11 }, (_, index) => index === 10)
     })
     expect(hints(html)).toBe(1)
-    expect(imageCount(html)).toBe(9)
+    expect(imageCount(html)).toBe(3)
     expect(html).toContain('class="grid grid-cols-3 gap-3 my-6 w-full"')
-    expect(html).toContain('>+2</span>')
+    expect(html).toContain('data-comment-image-overflow="8"')
+    expect(html).toContain('>+8</span>')
     expect([...html.matchAll(/aria-label="Live Photo"/g)]).toHaveLength(1)
   })
 

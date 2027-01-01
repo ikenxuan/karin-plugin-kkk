@@ -84,11 +84,12 @@ export const getDouyinID = async (event: Message, url: string, log = true): Prom
     }
     case /video\/(\d+)/.test(longLink):
     case /article\/(\d+)/.test(longLink):
+    case /slides\/(\d+)/.test(longLink):
     case /note\/(\d+)/.test(longLink): {
-      // 统一处理 video/article/note 类型，不在这里判断具体类型
+      // 统一处理 video/article/note/slides 单作品，不在这里判断具体类型
       // 因为抖音会先重定向到 /video/ 再通过 JS 跳转到 /article/
       // 具体类型由后续 API 返回的 aweme_type 字段决定
-      const match = /(?:video|article|note)\/(\d+)/.exec(longLink)
+      const match = /(?:video|article|note|slides)\/(\d+)/.exec(longLink)
       result = {
         type: 'one_work',
         aweme_id: match ? match[1] : undefined

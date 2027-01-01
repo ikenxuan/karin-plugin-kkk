@@ -1,6 +1,11 @@
 import React from 'react'
 import { renderToReadableStream } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+// 文章正文、真实海报和图标不替换；二维码生成与头像取图独立于本次回归。
+vi.mock('../ktr/template/components/QRCodeWithAvatar', () => ({
+  QRCodeWithAvatar: () => React.createElement('span', { 'data-fixture': 'offline-article-qr' })
+}))
 
 import { DouyinArticleWork } from '../ktr/template/douyin/article-work/components/ArticleWork'
 import type { DouyinArticleWorkData } from '../ktr/template/douyin/article-work/components/types'

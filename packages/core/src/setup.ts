@@ -7,6 +7,7 @@ import { Common, Render, Root } from '@/module'
 import { initAllDatabases } from '@/module/db'
 import { Config } from '@/module/utils/config/Config'
 import { logger } from '@/module/utils/runtime/logger'
+import { configureDouyinEmojiDataDirectory, syncDouyinCommentEmojiResources } from '@/platform/douyin/emoji-resources/store'
 import { configurePublicationDataDirectory } from '@/platform/douyin/publication'
 import { syncPublicationResources } from '@/platform/douyin/publication/update'
 import { initializeDouyinShareCommandPatterns } from '@/platform/douyin/share/shareCommand'
@@ -83,6 +84,14 @@ mkdirSync(Common.tempDri.images)
 mkdirSync(Common.tempDri.video)
 
 if (Config.douyin.switch) {
+  const emojiDataDirectory = `${karinPathBase}/${Root.pluginName}/data/douyin-emoji`
+  configureDouyinEmojiDataDirectory(emojiDataDirectory)
+  void syncDouyinCommentEmojiResources({ dataDirectory: emojiDataDirectory })
+    .then(({ status, count }) => {
+      if (status === 'updated') logger.info(`[抖音表情] 移动评论表情已下载到数据目录，共 ${count} 个名称`)
+      if (status === 'fallback') logger.warn('[抖音表情] 更新失败，继续使用上次完整的磁盘资源')
+    })
+    .catch(() => logger.warn('[抖音表情] 资源暂未补齐，缺失表情保留原文；下次启动重试'))
   void syncPublicationResources({ dataDirectory: `${karinPathBase}/${Root.pluginName}/data/douyin-publication` })
     .then(({ activeDirectory, status }) => {
       configurePublicationDataDirectory(activeDirectory)

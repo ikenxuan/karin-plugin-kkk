@@ -78,7 +78,7 @@ beforeEach(() => {
 describe('Web-App作品来源与同作品合并', () => {
   it('保留App地区和作品提示，Web只补完整视频源', async () => {
     runtime.appWork.mockResolvedValue(
-      envelope({ ...work, province: '四川省', ip_attribution: '浙江', author: { nickname: '测试作者', ip_location: '美国' } })
+      envelope({ ...work, province: '四川省', ip_attribution: '浙江', author: { nickname: '测试作者', ip_location: '美国' }, video: {} })
     )
     runtime.webWork.mockResolvedValue(
       envelope({
@@ -91,7 +91,7 @@ describe('Web-App作品来源与同作品合并', () => {
         video: { bit_rate: [{ play_addr: { url_list: ['https://example.test/web.mp4'] } }] }
       })
     )
-    const result = await fetchDouyinWork(api(), id, { webAppSource: 'web-cookie' })
+    const result = await fetchDouyinWork(api(), id, { webAppSource: 'web-cookie', webMediaSupplement: true })
     expect(result.data.aweme_detail).toMatchObject({
       region: 'CN',
       province: '四川省',
@@ -110,22 +110,22 @@ describe('Web-App作品来源与同作品合并', () => {
     { label: '缺省', region: undefined, city: undefined, ip_attribution: undefined },
     { label: '空值', region: null, city: null, ip_attribution: null },
     { label: '空文本和零城市码', region: '', city: '0', ip_attribution: '' }
-  ])('Web-App 地区$label时保留同作品补充响应的发布地与媒体', async ({ region, city, ip_attribution }) => {
-    runtime.appWork.mockResolvedValue(envelope({ ...work, region, city, ip_attribution }))
+  ])('Web-App 地区$label时网页只补媒体，不填发布地', async ({ region, city, ip_attribution }) => {
+    runtime.appWork.mockResolvedValue(envelope({ ...work, region, city, ip_attribution, video: {} }))
     runtime.webWork.mockResolvedValue(
       envelope({ ...work, video: { bit_rate: [{ play_addr: { url_list: ['https://example.test/web.mp4'] } }] } })
     )
-    const result = await fetchDouyinWork(api(), id, { webAppSource: 'web-cookie' })
+    const result = await fetchDouyinWork(api(), id, { webAppSource: 'web-cookie', webMediaSupplement: true })
     expect(result.data.aweme_detail).toMatchObject({
-      region: 'CN',
-      city: '510600',
-      ip_attribution: '四川',
-      publication: expect.objectContaining({ publish_location: '中国', ip_location: '四川' }),
+      region,
+      city,
+      ip_attribution,
+      publication: expect.objectContaining({ publish_location: null, ip_location: null }),
       video: { bit_rate: [{ play_addr: { url_list: ['https://example.test/web.mp4'] } }] }
     })
   })
-  it.each(['web-cookie', 'web-guest'] as const)('同 ID 补媒体保留 %s 缺少的作品发布地和 IP 字段', async (source) => {
-    const primary = { ...work, region: '', city: '0', ip_attribution: '' }
+  it.each(['web-cookie', 'web-guest'] as const)('同 ID 补媒体不从网页填 %s 缺失发布地与IP', async (source) => {
+    const primary = { ...work, region: '', city: '0', ip_attribution: '', video: {} }
     const extra = {
       ...work,
       region: 'JP',
@@ -138,14 +138,14 @@ describe('Web-App作品来源与同作品合并', () => {
     runtime.webWork.mockResolvedValue(envelope(extra))
     runtime.guestWebWork.mockResolvedValue(envelope(extra))
 
-    const result = await fetchDouyinWork(api(), id, { webAppSource: source })
+    const result = await fetchDouyinWork(api(), id, { webAppSource: source, webMediaSupplement: true })
 
     expect(result.data.aweme_detail).toMatchObject({
-      region: 'JP',
-      city: '1850147',
-      ip_attribution: 'IP属地：日本',
+      region: '',
+      city: '0',
+      ip_attribution: '',
       author: work.author,
-      publication: { raw: { region: 'JP', city: '1850147', ip_attribution: 'IP属地：日本' }, ip_location: '日本' }
+      publication: { raw: { region: '', city: '0', ip_attribution: '' }, ip_location: null, publish_location: null }
     })
     expect(result.data.aweme_detail.video?.bit_rate?.[0].play_addr.url_list).toEqual(['https://example.test/desktop.mp4'])
   })
@@ -165,7 +165,7 @@ describe('Web-App作品来源与同作品合并', () => {
     expect(runtime.webWork).not.toHaveBeenCalled()
     expect(runtime.guestWork).not.toHaveBeenCalled()
   })
-  it('推送保留订阅者资料但地区取自作品Web-App', async () => {
+  it('推送保留订阅者资料，地区原字段取自账号App详情', async () => {
     runtime.appWork.mockResolvedValue(envelope({ ...work, aweme_type: 68, images: [{ url_list: ['https://example.test/image.jpg'] }] }))
     const subscriber = { user: { nickname: '订阅者', ip_location: '美国' } }
     const item = {
@@ -176,6 +176,13 @@ describe('Web-App作品来源与同作品合并', () => {
     const result = await refreshDouyinPushWork(api(), item, id, 'web-cookie')
     expect(result.Detail_Data).toMatchObject({ city: '510600', ip_attribution: '四川', user_info: subscriber })
     expect(item.Detail_Data.city).toBeUndefined()
+    expect(result.Detail_Data).toMatchObject({
+      publication_source: 'web-app',
+      publication: { detail_source: 'web-app' }
+    })
+    expect(runtime.appWork).toHaveBeenCalledExactlyOnceWith({ aweme_id: id, detail_source: 'app', detail_profile: 'default' })
+    expect(runtime.webWork).not.toHaveBeenCalled()
+    expect(runtime.guestWork).not.toHaveBeenCalled()
   })
 })
 
@@ -185,8 +192,19 @@ describe('Web-App评论根回复使用一致来源', () => {
     runtime.guestReplies.mockResolvedValue({ success: true, data: { comments: [] } })
     const page = await fetchDouyinComments(api(), { aweme_id: id, number: 1 }, false, true, 'web-guest')
     await fetchDouyinCommentReplies(api(), { aweme_id: id, comment_id: 'root', number: 1 }, page.options)
-    expect(runtime.guestComments).toHaveBeenCalledExactlyOnceWith({ aweme_id: id, number: 1, request_mode: 'web-app' })
-    expect(runtime.guestReplies).toHaveBeenCalledExactlyOnceWith({ aweme_id: id, comment_id: 'root', number: 1, request_mode: 'web-app' })
+    expect(runtime.guestComments).toHaveBeenCalledExactlyOnceWith({
+      aweme_id: id,
+      number: 1,
+      request_mode: 'web-app',
+      fallback_to_web: true
+    })
+    expect(runtime.guestReplies).toHaveBeenCalledExactlyOnceWith({
+      aweme_id: id,
+      comment_id: 'root',
+      number: 1,
+      request_mode: 'web-app',
+      fallback_to_web: true
+    })
     expect(runtime.comments).not.toHaveBeenCalled()
     expect(runtime.replies).not.toHaveBeenCalled()
   })
@@ -197,5 +215,77 @@ describe('Web-App评论根回复使用一致来源', () => {
     })
     expect(runtime.guestComments).toHaveBeenCalledTimes(1)
     expect(runtime.comments).not.toHaveBeenCalled()
+  })
+})
+
+describe('发布地来源必须说明是真App详情而非移动网页', () => {
+  it.each(['web-cookie', 'web-guest'] as const)('显式%s App详情标记web-app，保留作品city/IP/原秒数', async (source) => {
+    runtime.appWork.mockResolvedValue(envelope(work))
+    runtime.guestWork.mockResolvedValue(envelope(work))
+    const result = await fetchDouyinWork(api(), id, { webAppSource: source })
+    expect(result.data.aweme_detail).toMatchObject({
+      publication_source: 'web-app',
+      city: '510600',
+      region: 'CN',
+      ip_attribution: '四川',
+      create_time: 1796104342,
+      publication: { detail_source: 'web-app', raw: { city: '510600', region: 'CN', ip_attribution: '四川', create_time: 1796104342 } }
+    })
+    expect(runtime.webWork).not.toHaveBeenCalled()
+    expect(runtime.guestWebWork).not.toHaveBeenCalled()
+  })
+
+  it('移动网页原字段city不丢，但不展示未经验证的具体App发布地', async () => {
+    runtime.webWork.mockResolvedValue(envelope(work))
+    const result = await fetchDouyinWork(api(), id, { webMobileSource: 'web-cookie' })
+    expect(result.data.aweme_detail).toMatchObject({
+      publication_source: 'web-mobile',
+      city: '510600',
+      region: 'CN',
+      publication: { detail_source: 'web-mobile', publish_location: null, raw: { city: '510600' } }
+    })
+    expect(runtime.appWork).not.toHaveBeenCalled()
+  })
+})
+
+describe('账号推送来源接入后的失败与媒体隔离', () => {
+  const item = () =>
+    ({
+      pushType: 'post',
+      Detail_Data: { ...work, user_info: { user: { nickname: '订阅者', ip_location: '美国' } } },
+      targets: []
+    }) as unknown as Parameters<typeof refreshDouyinPushWork>[1]
+  it('主源被拒绝不切换到网页或新游客', async () => {
+    const error = Object.assign(new Error('account App body unavailable'), { amagiCode: 'EMPTY_RESPONSE', httpStatus: 200 })
+    runtime.appWork.mockRejectedValue(error)
+    await expect(refreshDouyinPushWork(api(), item(), id, 'web-cookie')).rejects.toBe(error)
+    expect(runtime.appWork).toHaveBeenCalledExactlyOnceWith({ aweme_id: id, detail_source: 'app', detail_profile: 'default' })
+    expect(runtime.webWork).not.toHaveBeenCalled()
+    expect(runtime.guestWork).not.toHaveBeenCalled()
+    expect(runtime.guestWebWork).not.toHaveBeenCalled()
+  })
+  it('仅主源成功且缺媒体才补同身份Web，地区仍取App作品字段', async () => {
+    runtime.appWork.mockResolvedValue(envelope({ ...work, video: {} }))
+    runtime.webWork.mockResolvedValue(
+      envelope({
+        ...work,
+        city: '110100',
+        ip_attribution: '北京',
+        author: { nickname: '另作者' },
+        video: { play_addr: { url_list: ['https://example.test/supplement.mp4'] } }
+      })
+    )
+    const result = await refreshDouyinPushWork(api(), item(), id, 'web-cookie')
+    expect(runtime.appWork).toHaveBeenCalledExactlyOnceWith({ aweme_id: id, detail_source: 'app', detail_profile: 'default' })
+    expect(runtime.webWork).toHaveBeenCalledExactlyOnceWith({ aweme_id: id, preserve_identity: true })
+    expect(result.Detail_Data).toMatchObject({
+      city: '510600',
+      ip_attribution: '四川',
+      author: work.author,
+      publication_source: 'web-app',
+      video: { play_addr: { url_list: ['https://example.test/supplement.mp4'] } }
+    })
+    expect(runtime.guestWork).not.toHaveBeenCalled()
+    expect(runtime.guestWebWork).not.toHaveBeenCalled()
   })
 })

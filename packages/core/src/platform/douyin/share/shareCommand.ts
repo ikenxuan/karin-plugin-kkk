@@ -32,12 +32,12 @@ const compileDouyinShareCommandPattern = (source: string): RegExp => {
   return new RegExp(pattern, 'u')
 }
 
-/** 按平台规则顺序提取第一捕获组；整段匹配可能包含口令外围的分隔符。 */
-export const extractDouyinShareCommand = (message: string, patterns: readonly string[]): string | undefined => {
+/** 默认保持第一捕获正文；消息入口可原样提交官方匹配片段，保留它的外围分隔符。 */
+export const extractDouyinShareCommand = (message: string, patterns: readonly string[], preserveFragment = false): string | undefined => {
   for (const source of patterns) {
     try {
-      const command = compileDouyinShareCommandPattern(source).exec(message)?.[1]
-      if (command) return command
+      const match = compileDouyinShareCommandPattern(source).exec(message)
+      if (match?.[1]) return preserveFragment ? match[0] : match[1]
     } catch {
       // 跳过当前运行时无法编译的规则，继续尝试后续规则。
     }
@@ -45,6 +45,15 @@ export const extractDouyinShareCommand = (message: string, patterns: readonly st
 
   return undefined
 }
+
+/** 场景文字只用于选择请求形式，作品 ID 仍只相信平台兑换结果；普通／裸口令保持旧正文优先。 */
+export const shouldPreserveDouyinShareFragment = (message: string): boolean =>
+  /发布作品的评论|multi_appid_comment_share|comment_long_press|"code_info"\s*:/u.test(message) ||
+  /^[➝ǚ※^︽Š][0-9A-Za-z]{11,16}[➝ǚ※^︽Š]$/u.test(message.trim())
+
+/** 只从分享应用文案预选极速版参数；无明确信息时保持原1128，不在失败后切换。 */
+export const getDouyinShareCommandAid = (message: string): '2329' | undefined =>
+  /复制打开抖音极速[\s:：/]*版/u.test(message) ? '2329' : undefined
 
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined
@@ -202,12 +211,52 @@ const extractDouyinShareSchemaWorkId = (schema: string): string | null => {
   return extractDouyinWorkId(schema)
 }
 
-/** 原样调用匿名载体接口；仅对 HTTP 200 解析空包剥除已知外围符号，不切换载体类型或接口。 */
-export const resolveDouyinShareCommand = async (command: string | undefined): Promise<string> => {
+/** 作品与目标评论均来自同一次有效平台兑换，19位ID保留数字字符串。 */
+export interface DouyinShareCommandResult {
+  awemeId: string
+  targetCommentId?: string
+}
+
+export interface DouyinShareCommandOptions {
+  /** 普通抖音1128为原默认；明确极速版选择2329，失败不切换。 */
+  aid?: '1128' | '2329'
+}
+
+/** 仅确认的评论分享场景读取cid；普通作品／文章及无效cid不改变原作品结果。 */
+const extractTargetCommentId = (schema: string, awemeId: string, shareScene: unknown): string | undefined => {
+  try {
+    const url = new URL(schema)
+    const scene = url.searchParams.getAll('share_scene')
+    const selectedScene = shareScene ?? (scene.length === 1 ? scene[0] : undefined)
+    if (
+      (selectedScene !== 'multi_appid_comment_share' && selectedScene !== 'douyin_lite_comment_share') ||
+      (scene.length > 0 && (scene.length !== 1 || scene[0] !== selectedScene)) ||
+      url.protocol !== 'aweme:' ||
+      url.hostname !== 'aweme' ||
+      url.username ||
+      url.password ||
+      url.port ||
+      url.pathname.match(/^\/detail\/(\d+)\/?$/)?.[1] !== awemeId
+    )
+      return undefined
+    const ids = url.searchParams.getAll('cid')
+    return ids.length === 1 && /^\d+$/.test(ids[0]) ? ids[0] : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** 原样调用匿名载体；仅 HTTP 200 真空体允许同规则捕获正文一次，不切换载体或接口。 */
+export const resolveDouyinShareCommandResult = async (
+  command: string | undefined,
+  capturedBody?: string,
+  options: DouyinShareCommandOptions = {}
+): Promise<DouyinShareCommandResult> => {
   if (!command) throw new Error('抖音分享规则未能提取口令正文')
 
-  const candidate = command.replace(/^(?:︽︽|➝➝|ωω|ŠŠ|ǚǚ|ˇˇ|\^\^)(.+)(?:➝➝|ωω|ŠŠ|ǚǚ|※※|\^\^)$/su, '$1')
-  const result = await douyinAppApi.shareCarrierParse({ code_info: command }).catch((error: unknown) => {
+  const candidate = capturedBody ?? command.replace(/^(?:︽︽|➝➝|ωω|ŠŠ|ǚǚ|ˇˇ|\^\^)(.+)(?:➝➝|ωω|ŠŠ|ǚǚ|※※|\^\^)$/su, '$1')
+  const selectedAid = options.aid ? { aid: options.aid } : {}
+  const result = await douyinAppApi.shareCarrierParse({ code_info: command, ...selectedAid }).catch((error: unknown) => {
     if (
       candidate === command ||
       !(error instanceof AmagiError) ||
@@ -218,10 +267,21 @@ export const resolveDouyinShareCommand = async (command: string | undefined): Pr
     ) {
       throw error
     }
-    return douyinAppApi.shareCarrierParse({ code_info: candidate })
+    return douyinAppApi.shareCarrierParse({ code_info: candidate, ...selectedAid })
   })
   const schema = result.data.data?.schema
   const awemeId = typeof schema === 'string' ? extractDouyinShareSchemaWorkId(schema) : null
   if (!awemeId) throw new Error('未能从抖音分享口令中获取作品 ID，口令可能已失效或不是作品分享')
-  return awemeId
+  const targetCommentId =
+    result.data.status_code === 0 && typeof schema === 'string'
+      ? extractTargetCommentId(schema, awemeId, result.data.data?.share_scene)
+      : undefined
+  return { awemeId, ...(targetCommentId === undefined ? {} : { targetCommentId }) }
 }
+
+/** 旧调用方保留Promise<string>，不额外兑换、不改变候选或回退条件。 */
+export const resolveDouyinShareCommand = async (
+  command: string | undefined,
+  capturedBody?: string,
+  options: DouyinShareCommandOptions = {}
+): Promise<string> => (await resolveDouyinShareCommandResult(command, capturedBody, options)).awemeId

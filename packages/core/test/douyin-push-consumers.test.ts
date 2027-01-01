@@ -22,6 +22,7 @@ const runtime = vi.hoisted(() => ({
   encode: vi.fn()
 }))
 
+vi.mock('@/module/utils/config/Config', () => ({ Config: { app: { filelimit: 100 }, douyin: {} } }))
 vi.mock('@/module/utils/amagi/client', () => ({ douyinWebApi: runtime.web }))
 vi.mock('@/module', () => ({ douyinDB: runtime.db }))
 vi.mock('@/module/utils', () => ({

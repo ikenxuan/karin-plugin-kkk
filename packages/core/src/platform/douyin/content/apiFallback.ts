@@ -2,8 +2,8 @@
 export const canFallbackDouyinApi = (error: unknown): boolean => {
   if (!error || typeof error !== 'object') return false
   const failure = error as { amagiCode?: string; kind?: string; httpStatus?: number }
-  if (failure.kind === 'risk' || failure.httpStatus === 403 || failure.httpStatus === 429) return false
-  return ['NOT_FOUND', 'EMPTY_RESPONSE', 'LOGIN_REQUIRED', 'COOKIE_EXPIRED'].includes(failure.amagiCode ?? '')
+  if (failure.kind === 'auth' || failure.kind === 'risk' || failure.httpStatus === 403 || failure.httpStatus === 429) return false
+  return failure.amagiCode === 'NOT_FOUND' || failure.amagiCode === 'EMPTY_RESPONSE'
 }
 
 /** HTTP 成功但没有目标作品不能继续进入媒体消费。 */

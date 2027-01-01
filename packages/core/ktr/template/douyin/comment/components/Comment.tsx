@@ -1,5 +1,5 @@
 import { createRichTextDocument, renderRichTextToReact } from '@kkk/richtext'
-import { PlayIcon } from '@phosphor-icons/react'
+import { ImageIcon, PlayIcon } from '@phosphor-icons/react'
 import { differenceInSeconds, format, formatDistanceToNow, fromUnixTime } from 'date-fns'
 import { zhCN } from 'date-fns/locale'
 import { Search } from 'lucide-react'
@@ -17,7 +17,8 @@ import {
   DouyinLikeIcon,
   DouyinLivePhotoIcon,
   DouyinMoreIcon,
-  DouyinShareIcon
+  DouyinShareIcon,
+  DouyinWorkNoticeIcon
 } from '../../components/Icons'
 import type { DouyinSubComment } from '../../components/types'
 import type { DouyinCommentData } from './types'
@@ -181,10 +182,18 @@ const VideoInfoHeader: React.FC<Omit<DouyinCommentData, 'CommentsData'> & { useD
             )}
             {props.Type === '视频' ? (
               <>
-                <span className="text-4xl text-border">·</span>
-                <span className="text-4xl">{props.VideoSize}MB</span>
-                <span className="text-4xl text-border">·</span>
-                <span className="text-4xl">{props.VideoFPS}Hz</span>
+                {typeof props.VideoSize === 'string' && props.VideoSize.trim() && (
+                  <>
+                    <span className="text-4xl text-border">·</span>
+                    <span className="text-4xl">{props.VideoSize}MB</span>
+                  </>
+                )}
+                {typeof props.VideoFPS === 'number' && Number.isFinite(props.VideoFPS) && props.VideoFPS > 0 && (
+                  <>
+                    <span className="text-4xl text-border">·</span>
+                    <span className="text-4xl">{props.VideoFPS}Hz</span>
+                  </>
+                )}
               </>
             ) : (
               <>
@@ -211,9 +220,9 @@ const CommentImage: React.FC<{
   className: string
   wrapperClassName?: string
   isLivePhoto?: boolean
-  overlayText?: string
-}> = ({ src, className, wrapperClassName, isLivePhoto, overlayText }) => (
-  <div className={cn('relative overflow-hidden', wrapperClassName)}>
+  remainingCount?: number
+}> = ({ src, className, wrapperClassName, isLivePhoto, remainingCount }) => (
+  <div data-comment-image-item="" className={cn('relative overflow-hidden', wrapperClassName)}>
     <img className={className} src={src} alt="评论图片" />
     {isLivePhoto && (
       <DouyinLivePhotoIcon
@@ -223,9 +232,14 @@ const CommentImage: React.FC<{
         className="absolute z-10 text-white w-[clamp(24px,20%,80px)] h-auto left-[4%] top-[4%]"
       />
     )}
-    {overlayText && (
-      <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/50">
-        <span className="text-5xl font-medium text-white">{overlayText}</span>
+    {typeof remainingCount === 'number' && remainingCount > 0 && (
+      <div
+        data-comment-image-overflow={remainingCount}
+        aria-label={`还有 ${remainingCount} 张图片`}
+        className="absolute bottom-2 right-2 z-20 flex items-center gap-2 rounded-lg bg-black/55 px-2.5 py-1 text-white"
+      >
+        <ImageIcon data-comment-overflow-icon="" size={30} weight="fill" className="shrink-0" aria-hidden="true" />
+        <span className="text-3xl font-medium leading-none">+{remainingCount}</span>
       </div>
     )}
   </div>
@@ -239,72 +253,48 @@ const CommentAiImageHint: React.FC<{ images: string[]; commentFlag: unknown; ima
   images,
   commentFlag,
   imageFlags
-}) => (hasAiCommentImages(images, commentFlag, imageFlags) ? <div className="mb-4 text-3xl text-muted">评论含AI生成图片</div> : null)
+}) =>
+  hasAiCommentImages(images, commentFlag, imageFlags) ? (
+    <div className="mb-4 flex min-w-0 items-center gap-[0.5em] text-3xl leading-[1.2] text-muted">
+      <DouyinWorkNoticeIcon data-ai-comment-notice-icon="" />
+      <span className="min-w-0 whitespace-pre-wrap break-words">评论含AI生成图片</span>
+    </div>
+  ) : null
 
-const getCommentImageColumns = (depth: number): 1 | 2 | 3 => {
-  if (depth >= 5) return 1
-  if (depth >= 3) return 2
-  return 3
-}
-
-const CommentImages: React.FC<{ images: string[]; livePhotos?: boolean[]; depth: number; isReply?: boolean }> = ({
+const CommentImages: React.FC<{ images: string[]; livePhotos?: boolean[]; isReply?: boolean }> = ({
   images,
   livePhotos,
-  depth,
   isReply = false
 }) => {
-  if (images.length === 0) return null
-
   const alignedLivePhotos = getAlignedCommentImageFlags(images, livePhotos)
-  const singleImage = images.length === 1
-  const singleImageClassName = isReply ? 'object-contain w-full h-auto rounded-xl' : 'object-contain w-full h-auto rounded-2xl'
-  const singleImageWrapperClassName = isReply ? 'my-4 shadow-sm rounded-xl max-w-150' : 'my-6 shadow-sm rounded-2xl max-w-200'
+  // 保留原数组和逐图标记，只在展示层过滤空图并取前三张。
+  const validImages = images.flatMap((image, index) => (image.trim() ? [{ image, isLivePhoto: alignedLivePhotos?.[index] === true }] : []))
+  if (validImages.length === 0) return null
 
-  if (singleImage) {
+  if (validImages.length === 1) {
     return (
       <CommentImage
-        src={images[0]}
-        className={singleImageClassName}
-        wrapperClassName={singleImageWrapperClassName}
-        isLivePhoto={alignedLivePhotos?.[0] === true}
+        src={validImages[0].image}
+        className={isReply ? 'object-contain w-full h-auto rounded-xl' : 'object-contain w-full h-auto rounded-2xl'}
+        wrapperClassName={isReply ? 'my-4 shadow-sm rounded-xl max-w-150' : 'my-6 shadow-sm rounded-2xl max-w-200'}
+        isLivePhoto={validImages[0].isLivePhoto}
       />
     )
   }
 
-  const maxColumns = getCommentImageColumns(depth)
-
-  if (maxColumns === 1) {
-    return (
-      <div className="flex flex-col">
-        {images.map((image, index) => (
-          <CommentImage
-            key={`${image}-${index}`}
-            src={image}
-            className="object-contain w-full h-auto rounded-xl"
-            wrapperClassName="my-4 shadow-sm rounded-xl max-w-150"
-            isLivePhoto={alignedLivePhotos?.[index] === true}
-          />
-        ))}
-      </div>
-    )
-  }
-
-  const columns = Math.min(maxColumns, images.length)
-  const maxImages = maxColumns * maxColumns
-  const visibleImages = images.slice(0, maxImages)
-  const overflowCount = images.length - maxImages
-  const gridClassName = columns === 3 ? 'grid grid-cols-3 gap-3 my-6 w-full' : 'grid grid-cols-2 gap-3 my-6 w-full'
-
+  const visibleImages = validImages.slice(0, 3)
+  const remainingCount = validImages.length - visibleImages.length
+  const gridClassName = visibleImages.length === 2 ? 'grid grid-cols-2 gap-3 my-6 w-full' : 'grid grid-cols-3 gap-3 my-6 w-full'
   return (
-    <div className={gridClassName}>
-      {visibleImages.map((image, index) => (
+    <div data-comment-images="" data-comment-image-count={validImages.length} className={gridClassName}>
+      {visibleImages.map(({ image, isLivePhoto }, index) => (
         <CommentImage
           key={`${image}-${index}`}
           src={image}
           className="object-cover w-full h-full aspect-square rounded-xl"
           wrapperClassName="aspect-square rounded-xl shadow-sm"
-          isLivePhoto={alignedLivePhotos?.[index] === true}
-          overlayText={index === maxImages - 1 && overflowCount > 0 ? `+${overflowCount}` : undefined}
+          isLivePhoto={isLivePhoto}
+          remainingCount={index === 2 && remainingCount > 0 ? remainingCount : undefined}
         />
       ))}
     </div>
@@ -515,7 +505,6 @@ const ReplyItemComponent: React.FC<{ reply: ReplyNode; depth?: number; isLast?: 
                     <CommentImages
                       images={visibleReplyImages}
                       livePhotos={replyLivePhotos?.filter((_, index) => Boolean(replyImages[index]))}
-                      depth={depth}
                       isReply
                     />
                     <CommentAiImageHint
@@ -626,7 +615,7 @@ const CommentItemComponent: React.FC<DouyinCommentData['CommentsData'][number] &
             {/* 评论图片 */}
             {commentImages.length > 0 ? (
               <>
-                <CommentImages images={commentImages} livePhotos={props.commentImageLivePhotos} depth={0} />
+                <CommentImages images={commentImages} livePhotos={props.commentImageLivePhotos} />
                 <CommentAiImageHint images={commentImages} commentFlag={props.commentIsAiImage} imageFlags={props.commentImageAiFlags} />
               </>
             ) : props.sticker ? (

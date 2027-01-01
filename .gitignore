@@ -38,6 +38,8 @@ packages/next-web/
 
 # 抖音地名数据在启动时下载并生成，不随插件发布
 data/douyin-publication/
+# 抖音评论表情在启动时自动同步，仅存运行时数据目录，不上传Git
+data/douyin-emoji/
 
 # ktr 框架产物缓存
 packages/core/.ktr/

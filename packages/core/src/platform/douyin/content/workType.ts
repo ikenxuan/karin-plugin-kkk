@@ -77,8 +77,24 @@ export function getWorkTypeFromUrl(url: string): DouyinWorkMainType {
   return DouyinWorkMainType.UNKNOWN
 }
 
+/** 空article_info、空正文JSON或仅fe_data占位不能把图文/视频变成文章。 */
+export const hasDouyinArticleInfo = (articleInfo: unknown): boolean => {
+  if (!articleInfo || typeof articleInfo !== 'object' || Array.isArray(articleInfo)) return false
+  const info = articleInfo as Record<string, unknown>
+  if (typeof info.article_title === 'string' && info.article_title.trim()) return true
+  if (typeof info.article_content !== 'string') return false
+  try {
+    const content: unknown = JSON.parse(info.article_content)
+    if (!content || typeof content !== 'object' || Array.isArray(content)) return false
+    const article = content as Record<string, unknown>
+    return [article.markdown, article.long_article_abstract].some((value) => typeof value === 'string' && value.trim().length > 0)
+  } catch {
+    return false
+  }
+}
+
 /**
- * 从作品数据判断详细类型信息
+ * 从作品数据判断详细类型信息；限时日常标记不改变图文/视频媒体形态。
  */
 export function getWorkTypeInfo(data: {
   aweme_type?: number
@@ -104,8 +120,8 @@ export function getWorkTypeInfo(data: {
     }
   }
 
-  // 文章类型（aweme_type === 163）
-  if (data.aweme_type === 163 || data.article_info) {
+  // 平台显式文章枚举或有效长文章内容，不把图文的空占位节点当正文。
+  if (data.aweme_type === 163 || hasDouyinArticleInfo(data.article_info)) {
     return {
       mainType: DouyinWorkMainType.ARTICLE,
       isVideo: false,
@@ -118,8 +134,8 @@ export function getWorkTypeInfo(data: {
     }
   }
 
-  // 图文类型（有 images 数组）
-  if (data.images && data.images.length > 0) {
+  // 图文枚举或实际图片数组；68暂缺图片不能凭空变成视频。
+  if (data.aweme_type === 68 || (data.images && data.images.length > 0)) {
     const subType = data.is_slides === true ? DouyinImageSubType.COLLECTION : DouyinImageSubType.GALLERY
 
     return {

@@ -6,7 +6,7 @@ export interface laboratoryConfig {
     signUrl: string
     /** 是否在消息中解析抖音 App 分享口令。 */
     commandParse: boolean
-    /** 是否优先使用移动 Web 解析日常作品，不可用时回退 App。 */
+    /** 保留移动网页扩展与贴字的旧开关；不全局切换详情合同。历史WebCK直调由本次「#日常解析」明确选择。 */
     dailyWork: boolean
     /** 是否优先使用移动 Web 获取多图和 Live Photo 评论，不可用时回退 App。 */
     appComments: boolean

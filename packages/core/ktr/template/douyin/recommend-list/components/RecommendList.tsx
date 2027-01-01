@@ -7,6 +7,9 @@ import { DefaultLayout } from '../../../components/DefaultLayout'
 import { QRCodeWithAvatar } from '../../../components/QRCodeWithAvatar'
 import type { PosterProps } from '../../../types/ctx'
 import { DouyinCommentIcon, DouyinFavoriteIcon, DouyinLikeIcon, DouyinRecommendIcon, DouyinShareIcon } from '../../components/Icons'
+import { WorkAuthorAccount } from '../../components/WorkAuthorAccount'
+import { WorkNotices } from '../../components/WorkNotices'
+import { WorkPublication } from '../../components/WorkPublication'
 import type { DouyinRecommendListData } from './types'
 
 /**
@@ -53,8 +56,71 @@ export const DouyinRecommendList: React.FC<PosterProps<DouyinRecommendListData>>
 
       {/* 3. 主要内容区域 */}
       <div className="relative z-20 p-12 pb-0 grid grid-cols-12 gap-12 min-h-150 items-stretch">
+        {/* 右侧 */}
+        <div className="col-span-8 col-start-5 row-start-1 min-w-0 h-full">
+          <div className="h-full bg-surface/60 backdrop-blur-xl rounded-[3rem] p-10 border border-border flex flex-col gap-8 shadow-2xl relative overflow-hidden">
+            {/* 作者信息栏 */}
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-y-4 z-10">
+              <div className="flex items-center gap-6 flex-1 min-w-0 mr-6">
+                <img
+                  src={props.data.author_avatar}
+                  className="w-24 h-24 rounded-full border-2 border-surface shadow-md shrink-0"
+                  alt="Author"
+                />
+                <div className="flex flex-col gap-1 min-w-0">
+                  <span
+                    className="min-w-0 whitespace-pre-wrap break-words text-4xl font-bold text-foreground/90 [overflow-wrap:anywhere]"
+                    title={props.data.author_username}
+                  >
+                    {props.data.author_username}
+                  </span>
+                  <WorkAuthorAccount account={props.data.author_douyin_id} authorIp={props.data.author_ip_location} compact />
+                  <WorkPublication
+                    time={props.data.create_time}
+                    timestamp={props.data.create_time_timestamp}
+                    location={props.data.publish_location}
+                    iconSize={19}
+                    className="text-xl"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 封面图 */}
+            <div className="flex-1 relative rounded-[2.5rem] overflow-hidden group shadow-inner bg-black/5">
+              <img src={props.data.image_url} className="w-full h-full object-cover transition-transform duration-700" alt="Cover" />
+              {/* 描述遮罩 */}
+              <div className="absolute inset-x-0 bottom-0 pt-40 pb-12 px-12 bg-linear-to-t from-black/90 via-black/50 to-transparent">
+                <div className="flex gap-6 items-start">
+                  <Quote size={48} className="text-emerald-500/90 shrink-0 rotate-180 mt-2" />
+                  <div
+                    className="text-white text-4xl font-medium leading-relaxed line-clamp-3 drop-shadow-lg tracking-wide"
+                    dangerouslySetInnerHTML={{ __html: props.data.desc || '分享视频' }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <WorkNotices
+              author_declaration={props.data.author_declaration}
+              platform_notice={props.data.platform_notice}
+              ai_label={props.data.ai_label}
+              className="relative z-10 text-xl"
+            />
+
+            {/* 统计数据 */}
+            <div className="grid grid-cols-5 gap-6 z-10">
+              <StatItem icon={DouyinLikeIcon} value={props.data.dianzan} />
+              <StatItem icon={DouyinRecommendIcon} value={props.data.tuijian} iconColor="#13C15A" />
+              <StatItem icon={DouyinCommentIcon} value={props.data.pinglun} />
+              <StatItem icon={DouyinFavoriteIcon} value={props.data.shouchang} />
+              <StatItem icon={DouyinShareIcon} value={props.data.share} />
+            </div>
+          </div>
+        </div>
+
         {/* 左侧 */}
-        <div className="col-span-4 flex flex-col justify-between py-8">
+        <div className="col-span-4 col-start-1 row-start-1 min-w-0 flex flex-col justify-between py-8">
           {/* 顶部 Branding */}
           <div className="flex flex-col gap-1 select-none">
             <span className="text-6xl font-bold text-foreground/10 tracking-tighter leading-none">DOUYIN</span>
@@ -131,59 +197,6 @@ export const DouyinRecommendList: React.FC<PosterProps<DouyinRecommendListData>>
                 <span className="text-3xl font-bold text-foreground/80 leading-none">{format(new Date(), 'HH:mm')}</span>
                 <span className="text-lg text-muted font-medium">{format(new Date(), 'yyyy.MM.dd')}</span>
               </div>
-            </div>
-          </div>
-        </div>
-
-        {/* 右侧 */}
-        <div className="col-span-8 h-full">
-          <div className="h-full bg-surface/60 backdrop-blur-xl rounded-[3rem] p-10 border border-border flex flex-col gap-8 shadow-2xl relative overflow-hidden">
-            {/* 作者信息栏 */}
-            <div className="flex items-center justify-between z-10">
-              <div className="flex items-center gap-6 flex-1 min-w-0 mr-6">
-                <img
-                  src={props.data.author_avatar}
-                  className="w-24 h-24 rounded-full border-2 border-surface shadow-md shrink-0"
-                  alt="Author"
-                />
-                <div className="flex flex-col gap-1 min-w-0">
-                  <span className="text-4xl font-bold text-foreground/90 truncate" title={props.data.author_username}>
-                    {props.data.author_username}
-                  </span>
-                  <span className="text-xl text-muted truncate">抖音号: {props.data.author_douyin_id}</span>
-                </div>
-              </div>
-              <div className="px-6 py-3 bg-surface/80 backdrop-blur-md rounded-full text-muted font-medium text-lg shrink-0">
-                发布于 {props.data.create_time.split(' ')[0]}
-                {props.data.ip_location && <span className="block max-w-80 break-words">IP属地：{props.data.ip_location}</span>}
-                {props.data.publish_location && <span className="block max-w-80 break-words">发布地：{props.data.publish_location}</span>}
-                {props.data.ai_label === '作品含 AI 生成内容' && <span className="block max-w-80 break-words">{props.data.ai_label}</span>}
-                {props.data.author_declaration && <span className="block max-w-80 break-words">{props.data.author_declaration}</span>}
-              </div>
-            </div>
-
-            {/* 封面图 */}
-            <div className="flex-1 relative rounded-[2.5rem] overflow-hidden group shadow-inner bg-black/5">
-              <img src={props.data.image_url} className="w-full h-full object-cover transition-transform duration-700" alt="Cover" />
-              {/* 描述遮罩 */}
-              <div className="absolute inset-x-0 bottom-0 pt-40 pb-12 px-12 bg-linear-to-t from-black/90 via-black/50 to-transparent">
-                <div className="flex gap-6 items-start">
-                  <Quote size={48} className="text-emerald-500/90 shrink-0 rotate-180 mt-2" />
-                  <div
-                    className="text-white text-4xl font-medium leading-relaxed line-clamp-3 drop-shadow-lg tracking-wide"
-                    dangerouslySetInnerHTML={{ __html: props.data.desc || '分享视频' }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* 统计数据 */}
-            <div className="grid grid-cols-5 gap-6 z-10">
-              <StatItem icon={DouyinLikeIcon} value={props.data.dianzan} />
-              <StatItem icon={DouyinRecommendIcon} value={props.data.tuijian} iconColor="#13C15A" />
-              <StatItem icon={DouyinCommentIcon} value={props.data.pinglun} />
-              <StatItem icon={DouyinFavoriteIcon} value={props.data.shouchang} />
-              <StatItem icon={DouyinShareIcon} value={props.data.share} />
             </div>
           </div>
         </div>
