@@ -376,8 +376,8 @@ importers:
         specifier: ^2.1.10
         version: 2.1.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@thesvg/icons':
-        specifier: ^4.1.11
-        version: 4.1.11
+        specifier: ^4.1.12
+        version: 4.1.12
       '@types/heic-decode':
         specifier: ^2.0.1
         version: 2.0.1
@@ -572,8 +572,8 @@ importers:
         specifier: 2.4.0
         version: 2.4.0
       json-schema-faker:
-        specifier: ^0.6.4
-        version: 0.6.4
+        specifier: ^0.6.5
+        version: 0.6.5
       postcss:
         specifier: ^8.5.35
         version: 8.5.35
@@ -2738,8 +2738,8 @@ packages:
     peerDependencies:
       vite: 8.4.6
 
-  '@thesvg/icons@4.1.11':
-    resolution: {integrity: sha512-bVt6I/F9Fum2WvFwSasIy1fpmKAI3txHg3jSHCaZLJ3Rn9CXZgu9k4VUqgrH60CB2QUc1ej8WEOZZFlkGtWK8g==}
+  '@thesvg/icons@4.1.12':
+    resolution: {integrity: sha512-4/vXkDBWSPJXkHGabev88EOqvomQTnkS9qk0r01O3aUp4/Eynm67tdEshU4aq69Wro3f1i5Wu1Kt3bhUtrCZng==}
     engines: {node: '>=18'}
 
   '@ts-morph/common@0.29.1':
@@ -4763,8 +4763,8 @@ packages:
     engines: {node: '>=6'}
     hasBin: true
 
-  json-schema-faker@0.6.4:
-    resolution: {integrity: sha512-wffgXi/0Fv9wfNRFMsS5pe6vnABDFPDe4w2Y2uoS0ldvPS8+uTWpIlJ1Unzm3uh3VpH17O5Jj7hvO0gXkhcV+Q==}
+  json-schema-faker@0.6.5:
+    resolution: {integrity: sha512-hRHpQcd5Z+2OvmoxayPyEXZt44NsVLZWqkGgmtwYGvIeuHIfhXYWWBlP/LC4IYc4nFne1T35Xq0Rz+erAP6O/A==}
     hasBin: true
 
   json-schema-traverse@1.0.0:
@@ -8375,7 +8375,7 @@ snapshots:
       tailwindcss: 4.3.5
       vite: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.18)(yaml@2.9.1)
 
-  '@thesvg/icons@4.1.11': {}
+  '@thesvg/icons@4.1.12': {}
 
   '@ts-morph/common@0.29.1':
     dependencies:
@@ -10244,7 +10244,7 @@ snapshots:
 
   jsesc@3.1.0: {}
 
-  json-schema-faker@0.6.4: {}
+  json-schema-faker@0.6.5: {}
 
   json-schema-traverse@1.0.0: {}
 
